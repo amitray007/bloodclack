@@ -2,7 +2,9 @@
 
 Mechanical keyboard sounds for your Mac, written in [Blood](https://blood-lang.org).
 
-**Status: there is no app yet.** The repo starts with a plan and some research. The first experiment is three switch sounds and a blind listening test.
+**Status: there is no app yet.** The first experiment is a blind listening test: three switch styles, each in a calculated and a recorded version, matched in loudness.
+
+To build the test page, install the Blood compiler that `package.blood` pins and `ffmpeg`, then run `scripts/blind-test.sh` and open `build/blind-test/index.html`. The recordings and their licences are listed in [recordings/SOURCES.md](recordings/SOURCES.md).
 
 ## The idea
 

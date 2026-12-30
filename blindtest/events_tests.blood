@@ -1,0 +1,61 @@
+namespace bloodclack.blindtest
+
+priv const TEST_SR: u32 = 48000
+
+/// Quiet room noise with calculated presses mixed in at known frames.
+priv fn typing(presses: [(u64, bloodclack.engine.Travel, f32)]) -> Vec<f32> {
+    let rng: u64 = 99
+    let out = [0.0005 * audio.rng_bipolar(mut rng) for _ in 0..48000]
+    for i in 0..presses.len() {
+        let (at, travel, velocity) = presses[i]
+        let press = bloodclack.engine.render_press(bloodclack.engine.deep_thock(), travel, velocity, i, TEST_SR)
+        bloodclack.engine.mix_at(mut out, scaled(press.view_of(), -10.0).view_of(), at)
+    }
+    out
+}
+
+test "finds each press within a millisecond and tells down from up" {
+    let samples = typing([(4800, .Down, 1.0), (12000, .Up, 2.0), (24000, .Down, 1.0), (31200, .Up, 2.0)])
+    let events = find_events(samples.view_of(), TEST_SR)
+    assert events.len() == 4
+    let want: Vec<u64> = [4800, 12000, 24000, 31200]
+    for i in 0..4 {
+        let e = events[i]
+        let off = if e.at > want[i] { e.at - want[i] } else { want[i] - e.at }
+        assert off <= 48
+    }
+    assert events[0].travel == .Down
+    assert events[1].travel == .Up
+    assert events[2].travel == .Down
+    assert events[3].travel == .Up
+}
+
+test "a loud hit long after a press is a new press" {
+    let samples = typing([(4800, .Down, 1.0), (24000, .Down, 1.0)])
+    let events = find_events(samples.view_of(), TEST_SR)
+    assert events.len() == 2
+    assert events[1].travel == .Down
+}
+
+test "the gate silences the room between presses and keeps the presses" {
+    let samples = typing([(4800, .Down, 1.0), (24000, .Down, 1.0)])
+    let events = find_events(samples.view_of(), TEST_SR)
+    let gated = gate_to_events(samples.view_of(), events.view_of(), TEST_SR)
+    assert gated[15000] == 0.0
+    assert gated[40000] == 0.0
+    assert gated[4900] == samples[4900]
+}
+
+test "the common target keeps the peakiest clip under the ceiling" {
+    let levels: Vec<ClipLevel> = [ClipLevel { lufs: -30.0, peak_dbfs: -10.0 }, ClipLevel { lufs: -25.0, peak_dbfs: -3.0 }]
+    // The second clip can rise 2 dB before its peak meets -1 dBFS.
+    assert common_target_lufs(-20.0, -1.0, levels.view_of()) == -23.0
+    assert common_target_lufs(-26.0, -1.0, levels.view_of()) == -26.0
+}
+
+test "scaling by the measured gap lands on the target loudness" {
+    let samples = typing([(4800, .Down, 1.0), (24000, .Down, 0.8)])
+    let before = integrated_lufs(samples.view_of(), TEST_SR)
+    let after = integrated_lufs(scaled(samples.view_of(), -24.0 - before).view_of(), TEST_SR)
+    assert std.f32.abs(after + 24.0) < 0.05
+}

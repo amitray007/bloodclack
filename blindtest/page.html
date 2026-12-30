@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodclack blind test</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f3;
+    --surface: #ffffff;
+    --text: #1b1a19;
+    --muted: #5f5b57;
+    --line: #dcd8d3;
+    --control: #efedea;
+    --control-hover: #e6e3df;
+    --accent: #c4161c;
+    --accent-text: #ffffff;
+    --focus: #c4161c;
+    --radius: 12px;
+    --radius-small: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111010;
+      --surface: #1a1918;
+      --text: #eeebe7;
+      --muted: #a8a29c;
+      --line: #34312e;
+      --control: #252321;
+      --control-hover: #2f2c2a;
+      --accent: #e5484d;
+      --accent-text: #160404;
+      --focus: #ff6b70;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 16px 64px; }
+  h1 { font-size: 24px; line-height: 32px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 17px; line-height: 24px; margin: 0; }
+  p { margin: 0; }
+  .intro { color: var(--muted); margin-bottom: 32px; }
+  .intro p + p { margin-top: 8px; }
+  .pair {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .pair header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .step { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .feel { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border-radius: var(--radius-small);
+    border: 1px solid var(--line);
+    background: var(--control);
+    min-height: 44px;
+    padding: 0 16px;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+  button:hover { background: var(--control-hover); }
+  button:focus-visible, input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button:disabled { cursor: not-allowed; opacity: 0.5; }
+  .play { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; min-height: 56px; }
+  .play svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .play[aria-pressed="true"] { border-color: var(--accent); }
+  .meter { height: 2px; background: var(--line); border-radius: 1px; overflow: hidden; margin-top: 6px; }
+  .meter > div { height: 100%; width: 0; background: var(--accent); }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { font-size: 13px; color: var(--muted); margin-bottom: 8px; padding: 0; }
+  .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .choice { position: relative; }
+  .choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .choice span {
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    min-height: 44px; padding: 4px 8px; font-size: 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--surface);
+  }
+  .choice input:checked + span { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+  .neither { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--muted); min-height: 32px; }
+  .neither input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+  .reveal-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 24px; }
+  .primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  .primary:hover { background: var(--accent); filter: brightness(1.08); }
+  .hint { color: var(--muted); font-size: 13px; }
+  .answer { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+  .answer strong { font-weight: 600; }
+  .answer a { color: inherit; }
+  .verdict {
+    margin-top: 24px; padding: 20px; border-radius: var(--radius);
+    border: 1px solid var(--accent); background: var(--surface);
+  }
+  .verdict h2 { margin-bottom: 8px; }
+  .verdict p + p { margin-top: 8px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 480px) {
+    main { padding-top: 32px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bloodclack blind test</h1>
+  <div class="intro">
+    <p>Each style comes in two versions: one recorded, one calculated by the Blood sound engine. Both play the same presses at the same moments and are matched in loudness. The order inside each pair is random.</p>
+    <p>Use headphones or good speakers. Listen to both as often as you like, then pick.</p>
+  </div>
+  <div id="pairs"></div>
+  <div class="reveal-row">
+    <button type="button" class="primary" id="reveal" disabled>Reveal</button>
+    <button type="button" id="download" hidden>Download results</button>
+    <button type="button" id="restart">Start over</button>
+    <span class="hint" id="progress" role="status"></span>
+  </div>
+  <section class="verdict" id="verdict" hidden aria-live="polite"></section>
+</main>
+<script>
+const PAIRS = "__PAIRS__";
+const STORE_KEY = "bloodclack-blind-test";
+const PLAY_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" rx="1" fill="currentColor"/></svg>';
+
+let audio = null;
+const buffers = new Map();
+let playing = null;
+
+function randomBit() {
+  const b = new Uint8Array(1);
+  crypto.getRandomValues(b);
+  return b[0] & 1;
+}
+
+function newSession() {
+  return {
+    started: new Date().toISOString(),
+    order: PAIRS.map(() => (randomBit() ? ["calculated", "recorded"] : ["recorded", "calculated"])),
+    answers: PAIRS.map(() => ({ choice: null, neither: false })),
+    revealed: false,
+  };
+}
+
+function loadSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && s.order && s.order.length === PAIRS.length) return s;
+  } catch (_) {}
+  return newSession();
+}
+
+function saveSession() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(session)); } catch (_) {}
+}
+
+let session = loadSession();
+
+function versionOf(pairIndex, kind) {
+  return PAIRS[pairIndex].versions.find((v) => v.kind === kind);
+}
+
+async function bufferFor(pairIndex, kind) {
+  const key = pairIndex + ":" + kind;
+  if (!buffers.has(key)) {
+    const bytes = Uint8Array.from(atob(versionOf(pairIndex, kind).wav), (c) => c.charCodeAt(0));
+    buffers.set(key, await audio.decodeAudioData(bytes.buffer));
+  }
+  return buffers.get(key);
+}
+
+function stopPlaying() {
+  if (!playing) return;
+  playing.source.onended = null;
+  try { playing.source.stop(); } catch (_) {}
+  cancelAnimationFrame(playing.frame);
+  setPlayButton(playing.button, false);
+  playing = null;
+}
+
+function setPlayButton(button, on) {
+  button.setAttribute("aria-pressed", on ? "true" : "false");
+  button.querySelector(".icon").innerHTML = on ? STOP_ICON : PLAY_ICON;
+  if (!on) button.parentElement.querySelector(".meter > div").style.width = "0";
+}
+
+async function toggle(button, pairIndex, slot) {
+  const wasThis = playing && playing.button === button;
+  stopPlaying();
+  if (wasThis) return;
+  audio = audio || new AudioContext();
+  if (audio.state === "suspended") await audio.resume();
+  const buffer = await bufferFor(pairIndex, session.order[pairIndex][slot]);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  const startedAt = audio.currentTime;
+  source.start();
+  const bar = button.parentElement.querySelector(".meter > div");
+  playing = { source, button, frame: 0 };
+  setPlayButton(button, true);
+  const tick = () => {
+    const t = Math.min(1, (audio.currentTime - startedAt) / buffer.duration);
+    bar.style.width = (t * 100).toFixed(1) + "%";
+    if (playing && playing.source === source) playing.frame = requestAnimationFrame(tick);
+  };
+  tick();
+  source.onended = () => { if (playing && playing.source === source) stopPlaying(); };
+}
+
+function renderPairs() {
+  const root = document.getElementById("pairs");
+  root.innerHTML = "";
+  PAIRS.forEach((pair, i) => {
+    const el = document.createElement("section");
+    el.className = "pair";
+    el.setAttribute("aria-labelledby", "pair-" + i);
+    el.innerHTML = `
+      <header><span class="step">${i + 1} of ${PAIRS.length}</span><h2 id="pair-${i}">${pair.style}</h2></header>
+      <p class="feel">${pair.feel}</p>
+      <div class="players">
+        ${["A", "B"].map((name, slot) => `
+          <div>
+            <button type="button" class="play" data-slot="${slot}" aria-pressed="false" aria-label="Play ${name}, ${pair.style}">
+              <span class="icon">${PLAY_ICON}</span><span>${name}</span>
+            </button>
+            <div class="meter"><div></div></div>
+          </div>`).join("")}
+      </div>
+      <fieldset>
+        <legend>Which sounds better?</legend>
+        <div class="choices">
+          ${[["A", "A"], ["same", "No difference"], ["B", "B"]].map(([value, label]) => `
+            <label class="choice"><input type="radio" name="choice-${i}" value="${value}"><span>${label}</span></label>`).join("")}
+        </div>
+        <label class="neither"><input type="checkbox" name="neither-${i}"> Neither is good enough</label>
+      </fieldset>
+      <div class="answer" hidden></div>`;
+    el.querySelectorAll(".play").forEach((b) => b.addEventListener("click", () => toggle(b, i, Number(b.dataset.slot))));
+    const answer = session.answers[i];
+    el.querySelectorAll(`input[name="choice-${i}"]`).forEach((input) => {
+      input.checked = answer.choice === input.value;
+      input.addEventListener("change", () => { answer.choice = input.value; saveSession(); update(); });
+    });
+    const neither = el.querySelector(`input[name="neither-${i}"]`);
+    neither.checked = answer.neither;
+    neither.addEventListener("change", () => { answer.neither = neither.checked; saveSession(); });
+    root.appendChild(el);
+  });
+}
+
+function pickedKind(i) {
+  const c = session.answers[i].choice;
+  if (c === "same" || c === null) return c;
+  return session.order[i][c === "A" ? 0 : 1];
+}
+
+function results() {
+  return {
+    test: "bloodclack blind test",
+    started: session.started,
+    finished: new Date().toISOString(),
+    pairs: PAIRS.map((p, i) => ({
+      style: p.style,
+      a: session.order[i][0],
+      b: session.order[i][1],
+      choice: session.answers[i].choice,
+      preferred: pickedKind(i),
+      neither_good_enough: session.answers[i].neither,
+      recording: p.source,
+    })),
+  };
+}
+
+function verdictText() {
+  const picks = PAIRS.map((_, i) => pickedKind(i));
+  const calcOk = picks.filter((k) => k === "calculated" || k === "same").length;
+  const recBetter = picks.filter((k) => k === "recorded").length;
+  const neither = session.answers.filter((a) => a.neither).length;
+  let head, next;
+  if (recBetter === 0) {
+    head = `Calculated sounds as good or better in all ${PAIRS.length} pairs`;
+    next = "Plan: calculate every sound.";
+  } else if (calcOk === 0) {
+    head = `Recordings sounded better in all ${PAIRS.length} pairs`;
+    next = "Plan: use licensed recordings, and let Blood change material, tone and force live.";
+  } else {
+    head = `Mixed: calculated as good or better in ${calcOk} of ${PAIRS.length} pairs`;
+    next = "The plan has no rule for a mixed result. Decide per style, or improve the calculated styles that lost and test again.";
+  }
+  const stop = neither > 0
+    ? `<p>You marked ${neither} ${neither === 1 ? "pair" : "pairs"} as not good enough. The plan says: if neither version is satisfying, stop.</p>`
+    : "";
+  return `<h2>${head}</h2><p>${next}</p>${stop}`;
+}
+
+function update() {
+  const done = session.answers.filter((a) => a.choice !== null).length;
+  const reveal = document.getElementById("reveal");
+  reveal.disabled = done < PAIRS.length;
+  document.getElementById("progress").textContent = session.revealed
+    ? "Results are saved in this browser."
+    : `${done} of ${PAIRS.length} picked`;
+  if (!session.revealed) return;
+  reveal.hidden = true;
+  document.getElementById("download").hidden = false;
+  document.querySelectorAll(".pair").forEach((el, i) => {
+    const [a, b] = session.order[i];
+    const src = PAIRS[i].source;
+    const box = el.querySelector(".answer");
+    box.hidden = false;
+    box.innerHTML = `<p>A was <strong>${a}</strong>, B was <strong>${b}</strong>. ${pickedKind(i) === "same" ? "You heard no difference." : `You preferred <strong>${pickedKind(i)}</strong>.`}</p>
+      <p class="hint">Recording: <a href="${src.url}" target="_blank" rel="noopener">${src.title}</a> by ${src.author}, ${src.licence}. ${PAIRS[i].events} key events.</p>`;
+    el.querySelectorAll("input").forEach((input) => { input.disabled = true; });
+  });
+  const verdict = document.getElementById("verdict");
+  verdict.hidden = false;
+  verdict.innerHTML = verdictText();
+}
+
+document.getElementById("reveal").addEventListener("click", () => {
+  stopPlaying();
+  session.revealed = true;
+  session.results = results();
+  saveSession();
+  update();
+});
+
+document.getElementById("download").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(session.results || results(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "bloodclack-blind-test-results.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById("restart").addEventListener("click", () => {
+  stopPlaying();
+  session = newSession();
+  saveSession();
+  document.getElementById("reveal").hidden = false;
+  document.getElementById("download").hidden = true;
+  document.getElementById("verdict").hidden = true;
+  renderPairs();
+  update();
+});
+
+renderPairs();
+update();
+</script>
+</body>
+</html>

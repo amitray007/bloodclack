@@ -1,0 +1,49 @@
+/// Loudness matching, so neither version wins by being louder.
+namespace bloodclack.blindtest
+
+/// Integrated loudness (ITU-R BS.1770-4) of a mono clip, measured as the same signal on both ears.
+pub fn integrated_lufs(samples: [f32], sample_rate: u32) -> f32 {
+    let stereo: Vec<f32> = Vec.with_capacity(samples.len() * 2)
+    for v in samples {
+        stereo.push(v)
+        stereo.push(v)
+    }
+    audio.measure_lufs(stereo.view_of(), sample_rate).integrated_lufs
+}
+
+pub fn peak_dbfs(samples: [f32]) -> f32 {
+    let peak: f32 = 0.0
+    for v in samples {
+        if std.f32.abs(v) > peak {
+            peak = std.f32.abs(v)
+        }
+    }
+    audio.lin_to_db(peak.to_f64())
+}
+
+/// The loudest common target that keeps every clip's sample peak at or below `ceiling_dbfs`.
+pub fn common_target_lufs(preferred: f32, ceiling_dbfs: f32, clips: [ClipLevel]) -> f32 {
+    let target = preferred
+    for c in clips {
+        let most = c.lufs + (ceiling_dbfs - c.peak_dbfs)
+        if most < target {
+            target = most
+        }
+    }
+    target
+}
+
+@derive(Copy)
+pub struct ClipLevel {
+    pub lufs: f32
+    pub peak_dbfs: f32
+}
+
+pub fn ClipLevel.measure(samples: [f32], sample_rate: u32) -> ClipLevel {
+    ClipLevel { lufs: integrated_lufs(samples, sample_rate), peak_dbfs: peak_dbfs(samples) }
+}
+
+pub fn scaled(samples: [f32], gain_db: f32) -> Vec<f32> {
+    let g = audio.db_to_lin(gain_db)
+    [v * g for v in samples]
+}

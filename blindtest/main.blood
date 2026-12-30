@@ -1,0 +1,186 @@
+/// Builds the blind test: for each switch style, a recorded and a calculated version of the
+/// same typing, matched in loudness, written as WAV files and one local listening page.
+namespace bloodclack.blindtest
+
+priv const SAMPLE_RATE: u32 = 48000
+priv const EXCERPT_S: f64 = 6.0
+priv const PREFERRED_LUFS: f32 = -20.0
+priv const CEILING_DBFS: f32 = -1.0
+
+priv struct Recording {
+    file: str
+    start_s: f64
+    title: str
+    author: str
+    url: str
+    licence: str
+}
+
+priv struct Pair {
+    id: str
+    style: str
+    feel: str
+    switch: bloodclack.engine.Switch
+    recording: Recording
+}
+
+priv struct Rendered {
+    id: str
+    recorded: Vec<f32>
+    calculated: Vec<f32>
+    events: u64
+}
+
+priv fn pairs() -> Vec<Pair> {
+    [
+        Pair {
+            id: "creamy"
+            style: "Creamy"
+            feel: "Soft and smooth, little high-frequency noise"
+            switch: bloodclack.engine.creamy()
+            recording: Recording {
+                file: "creamy-technics"
+                start_s: 0.5
+                title: "Keyboard typing sounds: Unidentified Technics keyboard"
+                author: "zrrion"
+                url: "https://freesound.org/people/zrrion/sounds/665075/"
+                licence: "CC0 1.0"
+            }
+        }
+        Pair {
+            id: "thock"
+            style: "Deep thock"
+            feel: "Low, short and full"
+            switch: bloodclack.engine.deep_thock()
+            recording: Recording {
+                file: "thock-aliyahb"
+                start_s: 11.0
+                title: "Thocky Keyboard Typing (No Spaces)"
+                author: "aliyahb"
+                url: "https://freesound.org/people/aliyahb/sounds/869165/"
+                licence: "CC0 1.0"
+            }
+        }
+        Pair {
+            id: "click"
+            style: "Sharp click"
+            feel: "Bright, with a clear click before the bottom-out"
+            switch: bloodclack.engine.sharp_click()
+            recording: Recording {
+                file: "click-boxjade"
+                start_s: 3.0
+                title: "Kailh Box Jade Switches Sound"
+                author: "el_boss"
+                url: "https://freesound.org/people/el_boss/sounds/643558/"
+                licence: "CC0 1.0"
+            }
+        }
+    ]
+}
+
+/// Usage: `blood run -- INPUT_DIR PAGE_TEMPLATE OUT_DIR`. INPUT_DIR holds each recording
+/// decoded to 48 kHz mono WAV.
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("usage: blindtest INPUT_DIR PAGE_TEMPLATE OUT_DIR")
+            return 2
+        }
+        let all = pairs()
+        let rendered: Vec<Rendered> = []
+        for i in 0..all.len() {
+            let wav = std.sys.Fs.read(std.path.join(args[0], "${all[i].recording.file}.wav"))?
+            rendered.push(render_pair(all[i], audio.decode_wav_mono(wav.view_of())?, i.to_u32())?)
+        }
+        let target = loudness_target(rendered.view_of())
+        std.sys.Fs.make_dir_all(args[2])?
+        let clips: Vec<str> = []
+        for i in 0..rendered.len() {
+            clips.push(write_pair(all[i], rendered[i], target, args[2])?)
+        }
+        let template = std.sys.Fs.read_text(args[1])?
+        let page = template.replace("\"__PAIRS__\"", "[${std.text.join(clips, ",")}]")
+        std.sys.write_text(std.path.join(args[2], "index.html"), page)?
+        std.sys.Stdio.write_out(std.bytes.of_str("target ${audio.fmt_fixed(target, 1)} LUFS\n"))?
+        0
+    }
+}
+
+priv fn render_pair(p: Pair, clip: audio.WavClip, index: u32) -> Rendered fails { audio.Error } {
+    if clip.sample_rate != SAMPLE_RATE {
+        fail audio.Error { detail: "${p.recording.file}: expected $SAMPLE_RATE Hz, got ${clip.sample_rate}" }
+    }
+    let start = (p.recording.start_s * SAMPLE_RATE.to_f64()).to_u64()
+    let stop = std.num.min(start + (EXCERPT_S * SAMPLE_RATE.to_f64()).to_u64(), clip.samples.len())
+    let excerpt = clip.samples.slice(start, stop)
+    let events = find_events(excerpt.view_of(), SAMPLE_RATE)
+    Rendered {
+        id: p.id.clone()
+        recorded: gate_to_events(excerpt.view_of(), events.view_of(), SAMPLE_RATE)
+        calculated: calculate(p.switch, events.view_of(), excerpt.len(), index)
+        events: events.len()
+    }
+}
+
+priv fn calculate(sw: bloodclack.engine.Switch, events: [KeyEvent], frames: u64, index: u32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.filled(frames, 0.0)
+    for i in 0..events.len() {
+        let e = events[i]
+        let seed = audio.hash_event_seed(0xB100D, index, i.to_u32())
+        let press = bloodclack.engine.render_press(sw, e.travel, e.velocity, seed, SAMPLE_RATE)
+        bloodclack.engine.mix_at(mut out, press.view_of(), e.at)
+    }
+    out
+}
+
+priv fn loudness_target(rendered: [Rendered]) -> f32 {
+    let levels: Vec<ClipLevel> = []
+    for r in rendered {
+        levels.push(ClipLevel.measure(r.recorded.view_of(), SAMPLE_RATE))
+        levels.push(ClipLevel.measure(r.calculated.view_of(), SAMPLE_RATE))
+    }
+    common_target_lufs(PREFERRED_LUFS, CEILING_DBFS, levels.view_of())
+}
+
+/// Writes both WAV files of a pair and returns the pair as JSON for the page.
+priv fn write_pair(p: Pair, r: Rendered, target: f32, out_dir: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, audio.Error } {
+    let recorded = matched(r.recorded.view_of(), target)
+    let calculated = matched(r.calculated.view_of(), target)
+    let recorded_wav = audio.encode_wav_mono_i16(recorded.samples.view_of(), SAMPLE_RATE)?
+    let calculated_wav = audio.encode_wav_mono_i16(calculated.samples.view_of(), SAMPLE_RATE)?
+    std.sys.Fs.write(std.path.join(out_dir, "${p.id}-recorded.wav"), recorded_wav)?
+    std.sys.Fs.write(std.path.join(out_dir, "${p.id}-calculated.wav"), calculated_wav)?
+    std.sys.Stdio.eprintln("${p.id}: ${r.events} events, recorded ${level_text(recorded.level)}, calculated ${level_text(calculated.level)}")
+    let rec = p.recording
+    let j = "{\"id\":${json(p.id)},\"style\":${json(p.style)},\"feel\":${json(p.feel)},\"events\":${r.events},"
+    j.push("\"versions\":[${version_json("recorded", recorded, recorded_wav.view_of())},")
+    j.push("${version_json("calculated", calculated, calculated_wav.view_of())}],")
+    j.push("\"source\":{\"title\":${json(rec.title)},\"author\":${json(rec.author)},")
+    j.push("\"url\":${json(rec.url)},\"licence\":${json(rec.licence)}}}")
+    j
+}
+
+priv struct Matched {
+    samples: Vec<f32>
+    level: ClipLevel
+}
+
+priv fn matched(samples: [f32], target: f32) -> Matched {
+    let before = ClipLevel.measure(samples, SAMPLE_RATE)
+    let out = scaled(samples, target - before.lufs)
+    Matched { level: ClipLevel.measure(out.view_of(), SAMPLE_RATE), samples: out }
+}
+
+priv fn level_text(l: ClipLevel) -> str {
+    "${audio.fmt_fixed(l.lufs, 1)} LUFS, peak ${audio.fmt_fixed(l.peak_dbfs, 1)} dBFS"
+}
+
+priv fn version_json(kind: str, m: Matched, wav: [u8]) -> str {
+    "{\"kind\":${json(kind)},\"lufs\":${audio.fmt_fixed(m.level.lufs, 2)},\"wav\":\"${std.enc.base64_str(wav, .Standard)}\"}"
+}
+
+/// Quotes plain text for JSON. The inputs are this file's own constants.
+priv fn json(s: str) -> str {
+    "\"${s.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
