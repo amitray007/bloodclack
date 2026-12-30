@@ -21,6 +21,8 @@ The listener hears both versions without labels, matched in loudness, in random 
 
 Sound comes before the window, the visualizer and every other feature. If neither version is satisfying, stop.
 
+**Result, 30 December 2026:** the owner preferred the recording in all three pairs. Bloodclack uses licensed recordings, and Blood changes material, tone and force live. Build the test with `scripts/blind-test.sh`.
+
 ## Releases
 
 | First release | Later |
