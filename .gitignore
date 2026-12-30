@@ -1,0 +1,7 @@
+.DS_Store
+.blood/
+build/
+dist/
+*.app
+*.dmg
+/recordings/private/
