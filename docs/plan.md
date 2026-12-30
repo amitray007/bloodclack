@@ -1,6 +1,6 @@
 # Plan
 
-Bloodthock is a small open-source experiment, made for fun and to learn what Blood is good at. Nothing here is for sale.
+Bloodclack is a small open-source experiment, made for fun and to learn what Blood is good at. Nothing here is for sale.
 
 ## First experiment: the blind test
 

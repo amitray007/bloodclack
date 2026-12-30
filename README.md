@@ -1,4 +1,4 @@
-# Bloodthock
+# Bloodclack
 
 Mechanical keyboard sounds for your Mac, written in [Blood](https://blood-lang.org).
 
@@ -6,9 +6,9 @@ Mechanical keyboard sounds for your Mac, written in [Blood](https://blood-lang.o
 
 ## The idea
 
-Most keyboard sound apps play recordings. Bloodthock will try to calculate each sound from the parts of a switch: spring, stem, case and plate. Change a part and the sound changes with it. A switch is then only a few numbers, so you can share yours as a line of text.
+Most keyboard sound apps play recordings. Bloodclack will try to calculate each sound from the parts of a switch: spring, stem, case and plate. Change a part and the sound changes with it. A switch is then only a few numbers, so you can share yours as a line of text.
 
-Calculated sounds may turn out worse than recordings. If they do, Bloodthock will use openly licensed recordings and let Blood reshape them live. The [listening test](docs/plan.md#first-experiment-the-blind-test) decides.
+Calculated sounds may turn out worse than recordings. If they do, Bloodclack will use openly licensed recordings and let Blood reshape them live. The [listening test](docs/plan.md#first-experiment-the-blind-test) decides.
 
 ## Planned for the first release
 
@@ -22,7 +22,7 @@ Calculated sounds may turn out worse than recordings. If they do, Bloodthock wil
 
 ## Privacy
 
-macOS asks for Input Monitoring permission before any app can notice your keys. Bloodthock will not store what you type, collect analytics or use the internet.
+macOS asks for Input Monitoring permission before any app can notice your keys. Bloodclack will not store what you type, collect analytics or use the internet.
 
 ## Contributing
 

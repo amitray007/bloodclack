@@ -1,4 +1,4 @@
-# Bloodthock
+# Bloodclack
 
 A Mac app that makes mechanical keyboard sounds, written in Blood. Public, MIT, not for sale. Read `docs/plan.md` for scope and order, and `docs/research.md` for rivals and open questions.
 
