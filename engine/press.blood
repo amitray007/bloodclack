@@ -1,0 +1,191 @@
+/// Calculates key press sounds from the parts of a switch. Pure: no macOS, file or network calls.
+namespace bloodclack.engine
+
+/// One resonance of a part (keycap, plate, case, click bar), as measured or estimated.
+@derive(Copy)
+pub struct Mode {
+    pub hz: f32
+    /// Time for the ring to fall by 60 dB.
+    pub decay_ms: f32
+    pub gain: f32
+}
+
+/// Band-passed noise that starts with the contact. A short band is the scrape of the contact
+/// itself; a long, wide band stands in for the many small resonances of the case and desk.
+@derive(Copy)
+pub struct NoiseBand {
+    pub hz: f32
+    pub q: f32 = 0.7
+    pub decay_ms: f32
+    pub level: f32
+}
+
+/// One hit inside a key event: a half-sine contact force that rings its modes and noise bands.
+pub struct Strike {
+    /// Time from the key event to this hit.
+    pub delay_ms: f32 = 0.0
+    /// Length of the force pulse. A longer pulse is a softer hit with less treble.
+    pub contact_ms: f32
+    pub level: f32
+    pub modes: Vec<Mode>
+    pub noise: Vec<NoiseBand> = []
+}
+
+pub struct Switch {
+    pub name: str
+    pub down: Vec<Strike>
+    pub up: Vec<Strike>
+    /// Spread of mode frequencies between keys: each key on a board rings a little differently.
+    pub key_spread: f32 = 0.03
+}
+
+@derive(Copy, Eq, Show)
+pub enum Travel {
+    Down
+    Up
+}
+
+pub const RING_LIMIT_MS: f32 = 400.0
+priv const LN_1000: f32 = 6.9077554
+/// Rings stop at this many decay times, 72 dB down, so the cut is inaudible.
+priv const RING_TAIL: f32 = 1.2
+
+/// Renders one key event. `velocity` near 1.0 is a normal press; `seed` picks the key and its
+/// small differences, so the same seed always gives the same sound.
+pub fn render_press(sw: Switch, travel: Travel, velocity: f32, seed: u64, sample_rate: u32) -> Vec<f32> {
+    let strikes = match travel {
+        Travel.Down => sw.down.view_of()
+        Travel.Up => sw.up.view_of()
+    }
+    let sr = sample_rate.to_f32()
+    let out: Vec<f32> = Vec.filled(ms_to_frames(press_length_ms(strikes), sr), 0.0)
+    let key_detune = 1.0 + sw.key_spread * audio.rng_bipolar(mut seed_for(seed, 0u32))
+    for i in 0..strikes.len() {
+        let rng = seed_for(seed, (i + 1).to_u32())
+        add_strike(mut out, strikes[i], velocity, key_detune, mut rng, sr)
+    }
+    out
+}
+
+priv fn seed_for(seed: u64, part: u32) -> u64 {
+    audio.hash_event_seed(seed, 0x5EEDu32, part)
+}
+
+priv fn press_length_ms(strikes: [Strike]) -> f32 {
+    let longest: f32 = 0.0
+    for s in strikes {
+        let ring = s.delay_ms + s.contact_ms + strike_ring_ms(s)
+        if ring > longest {
+            longest = ring
+        }
+    }
+    audio.clamp_f32(longest, 1.0, RING_LIMIT_MS)
+}
+
+priv fn strike_ring_ms(s: Strike) -> f32 {
+    let ring: f32 = 0.0
+    for b in s.noise {
+        if b.decay_ms > ring {
+            ring = b.decay_ms
+        }
+    }
+    for m in s.modes {
+        if m.decay_ms > ring {
+            ring = m.decay_ms
+        }
+    }
+    ring * RING_TAIL
+}
+
+priv fn ms_to_frames(ms: f32, sr: f32) -> u64 {
+    (ms * 0.001 * sr).to_u64()
+}
+
+priv fn add_strike(mut out: Vec<f32>, s: Strike, velocity: f32, key_detune: f32, mut rng: u64, sr: f32) {
+    let start = ms_to_frames(s.delay_ms, sr)
+    // Harder presses meet the plate faster, which shortens the contact a little.
+    let contact_ms = s.contact_ms * (1.0 + 0.08 * audio.rng_bipolar(mut rng)) * (1.15 - 0.15 * velocity)
+    let force = contact_force(contact_ms, sr)
+    let level = s.level * velocity
+    for m in s.modes {
+        let hz = m.hz * key_detune * (1.0 + 0.006 * audio.rng_bipolar(mut rng))
+        let gain = m.gain * level * (1.0 + 0.2 * audio.rng_bipolar(mut rng))
+        ring_mode(mut out, start, force.view_of(), hz, m.decay_ms, gain, sr)
+    }
+    for b in s.noise {
+        add_noise_band(mut out, start, contact_ms, b, level, mut rng, sr)
+    }
+}
+
+/// Half-sine force pulse with unit area: every hit moves the same momentum, so a longer
+/// contact keeps the low end and loses only the treble.
+pub fn contact_force(contact_ms: f32, sr: f32) -> Vec<f32> {
+    let n = audio.clamp_f32(contact_ms * 0.001 * sr, 1.0, sr).to_u64()
+    let pulse: Vec<f32> = Vec.with_capacity(n)
+    let area: f32 = 0.0
+    for i in 0..n {
+        let v = std.f32.sin(audio.PI_F32 * (i.to_f32() + 0.5) / n.to_f32())
+        pulse.push(v)
+        area += v
+    }
+    for v in mut pulse {
+        v = v / area
+    }
+    pulse
+}
+
+/// Two-pole resonator driven by `force`. A unit impulse gives a ring of peak `gain`.
+priv fn ring_mode(mut out: Vec<f32>, start: u64, force: [f32], hz: f32, decay_ms: f32, gain: f32, sr: f32) {
+    if hz >= sr * 0.49 {
+        return
+    }
+    let w = audio.TAU_F32 * hz / sr
+    let r = std.f32.exp(0.0 - LN_1000 / (decay_ms * 0.001 * sr))
+    let a1 = 2.0 * r * std.f32.cos(w)
+    let a2 = r * r
+    let b = gain * std.f32.sin(w)
+    let end = start + ms_to_frames(decay_ms * RING_TAIL, sr) + force.len()
+    let stop = if end < out.len() { end } else { out.len() }
+    let y1: f32 = 0.0
+    let y2: f32 = 0.0
+    for n in start..stop {
+        let k = n - start
+        let x = if k < force.len() { force[k] } else { 0.0 }
+        let y = a1 * y1 - a2 * y2 + b * x
+        out[n] = out[n] + y
+        y2 = y1
+        y1 = y
+    }
+}
+
+priv fn add_noise_band(mut out: Vec<f32>, start: u64, contact_ms: f32, b: NoiseBand, level: f32, mut rng: u64, sr: f32) {
+    let band = audio.CytomicSvf.new_at_sr(b.hz, b.q, sr)
+    let attack = audio.clamp_f32(contact_ms * 0.001 * sr, 1.0, sr)
+    let fall = std.f32.exp(0.0 - LN_1000 / (b.decay_ms * 0.001 * sr))
+    let end = start + attack.to_u64() + ms_to_frames(b.decay_ms * RING_TAIL, sr)
+    let stop = if end < out.len() { end } else { out.len() }
+    let amp = b.level * level / b.q
+    let tail: f32 = 1.0
+    for n in start..stop {
+        let k = (n - start).to_f32()
+        let env = if k < attack {
+            std.f32.sin(0.5 * audio.PI_F32 * k / attack)
+        } else {
+            tail = tail * fall
+            tail
+        }
+        let white = audio.rng_bipolar(mut rng)
+        out[n] = out[n] + amp * env * band.step(.BandPass, white)
+    }
+}
+
+/// Mixes `clip` into `out` at frame `at`, dropping what falls past the end.
+pub fn mix_at(mut out: Vec<f32>, clip: [f32], at: u64) {
+    for i in 0..clip.len() {
+        let n = at + i
+        if n >= out.len() {
+            return
+        }
+        out[n] = out[n] + clip[i]
+    }
+}

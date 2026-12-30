@@ -1,0 +1,75 @@
+namespace bloodclack.engine
+
+priv const TEST_SR: u32 = 48000
+
+priv fn one_mode(hz: f32, contact_ms: f32) -> Switch {
+    Switch {
+        name: "test"
+        down: [Strike { contact_ms, level: 1.0, modes: [Mode { hz, decay_ms: 200.0, gain: 0.5 }] }]
+        up: []
+        key_spread: 0.0
+    }
+}
+
+priv fn peak(xs: [f32]) -> f32 {
+    let p: f32 = 0.0
+    for x in xs {
+        if std.f32.abs(x) > p {
+            p = std.f32.abs(x)
+        }
+    }
+    p
+}
+
+test "a near-instant hit rings a mode at its gain" {
+    // One sample of contact at 48 kHz is shorter than 0.03 ms.
+    let press = render_press(one_mode(1000.0, 0.01), .Down, 1.0, 7, TEST_SR)
+    let p = peak(press.view_of())
+    assert p > 0.38 && p < 0.62
+}
+
+test "a longer contact keeps the low modes and loses the treble" {
+    let short_low = peak(render_press(one_mode(300.0, 0.05), .Down, 1.0, 7, TEST_SR).view_of())
+    let long_low = peak(render_press(one_mode(300.0, 0.5), .Down, 1.0, 7, TEST_SR).view_of())
+    let short_high = peak(render_press(one_mode(8000.0, 0.05), .Down, 1.0, 7, TEST_SR).view_of())
+    let long_high = peak(render_press(one_mode(8000.0, 0.5), .Down, 1.0, 7, TEST_SR).view_of())
+    assert long_low > 0.9 * short_low
+    assert long_high < 0.2 * short_high
+}
+
+test "the same seed gives the same press and another seed a slightly different one" {
+    let a = render_press(creamy(), .Down, 1.0, 11, TEST_SR)
+    let b = render_press(creamy(), .Down, 1.0, 11, TEST_SR)
+    let c = render_press(creamy(), .Down, 1.0, 12, TEST_SR)
+    assert a == b
+    assert a != c
+    let ratio = peak(c.view_of()) / peak(a.view_of())
+    assert ratio > 0.5 && ratio < 2.0
+}
+
+test "every switch renders finite down and up presses that fade out" {
+    for sw in [creamy(), deep_thock(), sharp_click()] {
+        for travel in [Travel.Down, Travel.Up] {
+            let press = render_press(sw, travel, 1.0, 3, TEST_SR)
+            let all_finite = press.view_of().all { x => std.f32.is_finite(x) }
+            assert all_finite
+            assert peak(press.view_of()) > 0.01
+            let tail = press.slice(press.len() - 48, press.len())
+            assert peak(tail.view_of()) < 0.001 * peak(press.view_of())
+        }
+    }
+}
+
+test "the up stroke is quieter than the down stroke" {
+    for sw in [creamy(), deep_thock(), sharp_click()] {
+        let down = peak(render_press(sw, .Down, 1.0, 5, TEST_SR).view_of())
+        let up = peak(render_press(sw, .Up, 1.0, 5, TEST_SR).view_of())
+        assert up < down
+    }
+}
+
+test "mix_at adds a clip and drops what falls past the end" {
+    let out: Vec<f32> = [1.0, 1.0, 1.0]
+    mix_at(mut out, [0.5, 0.5, 0.5], 1)
+    assert out == [1.0, 1.5, 1.5]
+}
