@@ -24,6 +24,11 @@ pub fn Settings.shape(s: Settings) -> bloodclack.engine.Shape {
     }
 }
 
+/// True when the sound differs from the recording.
+pub fn Settings.is_shaped(s: Settings) -> bool {
+    s.soft_plastic || s.tone != 0.0 || s.force != 0.5 || s.pitch != 0.0
+}
+
 /// Half volume is the level of the packs; full volume is 12 dB more.
 pub fn Settings.gain(s: Settings) -> f32 {
     4.0 * s.volume * s.volume

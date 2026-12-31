@@ -1,5 +1,9 @@
 namespace bloodclack.app
 
+priv fn near(got: Option<f32>, want: f32) -> bool {
+    std.f32.abs((got ?? -9.0) - want) < 0.001
+}
+
 priv fn files() -> Vec<str> {
     ["creamy", "thock", "click"]
 }
@@ -15,7 +19,7 @@ test "broken lines keep their defaults and numbers stay in range" {
 }
 
 test "reset keeps the switch, the volume and the stereo width" {
-    let m = Model { settings: Settings { switch: 1, tone: 0.5, soft_plastic: true, pitch: 2.0, volume: 0.8, width: 0.1 }, names: ["a", "b"] }
+    let m = Model { settings: Settings { switch: 1, tone: 0.5, soft_plastic: true, pitch: 2.0, volume: 0.8, width: 0.1 }, switches: bloodclack.library.sources() }
     m.apply(.Reset)
     assert m.settings == Settings { switch: 1, volume: 0.8, width: 0.1 }
 }
@@ -42,9 +46,27 @@ test "prepared presses never repeat a recording back to back or pass the ceiling
 }
 
 test "slider values read as people say them" {
-    assert percent(0.0) == "as recorded"
+    assert percent(0.0) == "0%"
     assert percent(0.25) == "+25%"
     assert percent(-0.25) == "-25%"
     assert semitones(-1.5) == "-1.5 semitones"
-    assert semitones(0.0) == "as recorded"
+    assert semitones(0.0) == "0 semitones"
+}
+
+test "a dial reads the pointer's angle and its gap belongs to the nearer end" {
+    assert near(ratio_at(0.0, -30.0), 0.5)
+    assert near(ratio_at(-30.0, 30.0), 0.0)
+    assert near(ratio_at(30.0, 30.0), 1.0)
+    assert near(ratio_at(-5.0, 30.0), 0.0)
+    assert near(ratio_at(5.0, 30.0), 1.0)
+    assert ratio_at(1.0, 1.0) is .None
+}
+
+test "an outline follows the press and stays between 0 and 1" {
+    let press: Vec<f32> = Vec.filled(3000, 0.6)
+    let bars = outline(press.view_of(), 10, 0.6)
+    assert bars.len() == 10
+    assert bars[0] == 1.0
+    assert bars[9] == 0.0
+    assert outline([9.0], 10, 0.6)[0] == 1.0
 }

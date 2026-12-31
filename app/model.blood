@@ -12,8 +12,9 @@ pub enum Msg {
     Volume(f32)
     Width(f32)
     Reset
-    /// The on-screen key was clicked.
+    /// The on-screen key was clicked; it comes up again by itself.
     Preview
+    PreviewUp
     AskAccess
     /// Time to see whether the user has allowed key access.
     CheckAccess
@@ -26,7 +27,10 @@ pub enum Msg {
 
 pub struct Model {
     pub settings: Settings
-    pub names: Vec<str>
+    pub switches: Vec<bloodclack.library.Source>
+    /// Outlines of the press and the release as they sound now, for the stage.
+    pub down_wave: Vec<f32> = []
+    pub up_wave: Vec<f32> = []
     pub key_down: bool = false
     pub hears_keys: bool = false
     pub window_open: bool = true
@@ -35,7 +39,7 @@ pub struct Model {
 pub fn Model.apply(mut m: Model, msg: Msg) {
     match msg {
         Msg.Toggle => m.settings.on = !m.settings.on
-        Msg.PickSwitch(i) => m.settings.switch = std.num.min(i, m.names.len() - 1)
+        Msg.PickSwitch(i) => m.settings.switch = std.num.min(i, m.switches.len() - 1)
         Msg.PickPlastic(soft) => m.settings.soft_plastic = soft
         Msg.Tone(v) => m.settings.tone = v
         Msg.Force(v) => m.settings.force = v
@@ -43,6 +47,8 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
         Msg.Volume(v) => m.settings.volume = v
         Msg.Width(v) => m.settings.width = v
         Msg.Reset => m.settings = Settings { on: m.settings.on, switch: m.settings.switch, volume: m.settings.volume, width: m.settings.width }
+        Msg.Preview => m.key_down = true
+        Msg.PreviewUp => m.key_down = false
         Msg.CloseWindow => m.window_open = false
         _ => {}
     }
@@ -71,4 +77,23 @@ pub fn prepare(presses: [Vec<f32>], shape: bloodclack.engine.Shape, count: u64, 
         out.push(press)
     }
     out
+}
+
+priv const WAVE_FRAMES: u64 = 6000
+
+/// The loudness outline of the first 125 ms, one height from 0 to 1 for each bar. The square
+/// root keeps the quiet tail visible next to the impact.
+pub fn outline(press: [f32], bars: u64, ceiling: f32) -> Vec<f32> {
+    let span = WAVE_FRAMES / bars
+    let heights: Vec<f32> = []
+    for b in 0..bars {
+        let peak: f32 = 0.0
+        for n in (b * span)..std.num.min((b + 1) * span, press.len()) {
+            if std.f32.abs(press[n]) > peak {
+                peak = std.f32.abs(press[n])
+            }
+        }
+        heights.push(std.f32.sqrt(audio.clamp_f32(peak / ceiling, 0.0, 1.0)))
+    }
+    heights
 }

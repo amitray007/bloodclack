@@ -1,0 +1,92 @@
+/// The left side: the switch list, and below it the sound switch and key access.
+namespace bloodclack.app
+
+priv const SIDEBAR_W: f32 = 240.0
+/// Clears the window's traffic lights.
+priv const TITLE_BAR_H: f32 = 44.0
+priv const SWATCH: f32 = 36.0
+priv const STEM: f32 = 14.0
+
+priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
+    let k = look()
+    let side = v.style(ui.Style { bg: .Some(k.sidebar), pad: ui.Insets { left: 12.0, top: TITLE_BAR_H, right: 12.0, bottom: 16.0 } })
+    v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, style: side }) { mut v =>
+        let title = v.style(ui.Style { pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 16.0 }, ..ink(k.text, 20.0, ui.FACE_BOLD) })
+        v.text("title", "Bloodclack", title)
+        v.col("switches", ui.Box { gap: 4.0 }) { mut v =>
+            for i in 0..m.switches.len() {
+                switch_row(mut v, i, m.switches[i], i == m.settings.switch)
+            }
+        }
+        v.spacer("push", .Fill, .Fill)
+        if !m.hears_keys {
+            access_card(mut v)
+        }
+        sound_row(mut v, m.settings.on)
+    }
+}
+
+priv fn switch_row(mut v: ui.View<Msg>, i: u64, s: bloodclack.library.Source, picked: bool) {
+    let k = look()
+    let row = v.style(ui.Style {
+        bg: .Some(if picked { k.raised } else { k.sidebar })
+        hover_bg: .Some(if picked { k.raised } else { k.card })
+        pressed_bg: .Some(k.raised)
+        radius: 12.0
+        pad: ui.Insets.all(8.0)
+    })
+    v.row_ix(i, ui.Box { align: .Center, gap: 12.0, style: row }) { mut v =>
+        v.on_click(.PickSwitch(i))
+        v.describe_label(s.name)
+        swatch(mut v, rgb(s.stem), picked)
+        v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+            let name = v.style(ink(if picked { k.text } else { k.muted }, 14.0, ui.FACE_SEMIBOLD))
+            v.text("name", s.name, name)
+            let made = v.style(ink(k.faint, 12.0, ui.FACE_REGULAR))
+            v.text("made", s.switch, made)
+        }
+    }
+}
+
+/// A switch from above: its housing and the cross of its stem in the real colour.
+priv fn swatch(mut v: ui.View<Msg>, stem: ui.Color, picked: bool) {
+    let k = look()
+    let size: ui.Sizing = .Fixed { pt: SWATCH }
+    let housing = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: rgb(0x3d3741), to: rgb(0x1a171c), vertical: true })
+        radius: 9.0
+        border_w: 1.0
+        border: .Some(if picked { k.red } else { rgb(0x4a434d) })
+    })
+    v.stack("swatch", ui.Box { w: size, h: size, style: housing }) { mut v =>
+        v.decorative()
+        v.canvas_static("stem", ui.Size { w: SWATCH, h: SWATCH }) { mut c =>
+            let mid = SWATCH * 0.5
+            c.arc(ui.canvas.Pt.new(mid, mid), 5.5, 0.0, audio.TAU_F32, ui.canvas.StrokeStyle { width: 11.0, ink: rgb(0x0c0b0d) })
+            let arm = ui.canvas.StrokeStyle { width: 4.0, ink: stem }
+            c.line(ui.canvas.Pt.new(mid - STEM * 0.5, mid), ui.canvas.Pt.new(mid + STEM * 0.5, mid), arm)
+            c.line(ui.canvas.Pt.new(mid, mid - STEM * 0.5), ui.canvas.Pt.new(mid, mid + STEM * 0.5), arm)
+        }
+    }
+}
+
+priv fn sound_row(mut v: ui.View<Msg>, on: bool) {
+    let box = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 16.0, right: 0.0, bottom: 0.0 } })
+    v.col("sound", ui.Box { style: box }) { mut v => ui.kit.switch(mut v, "on", "Sound", on, .Toggle, MODE) }
+}
+
+priv fn access_card(mut v: ui.View<Msg>) {
+    let k = look()
+    let card = v.style(panel(ui.Insets.all(14.0)))
+    v.col("access", ui.Box { gap: 10.0, style: card }) { mut v =>
+        let head = v.style(ink(k.text, 14.0, ui.FACE_SEMIBOLD))
+        v.text("head", "Hear every key", head)
+        let quiet = v.style(ink(k.muted, 12.0, ui.FACE_REGULAR))
+        v.col("why", ui.Box {}) { mut v =>
+            for line in ["Allow Bloodclack under Input", "Monitoring. It never stores", "what you type."] {
+                v.text(line, line, quiet)
+            }
+        }
+        ui.kit.button(mut v, "allow", "Open settings", ui.kit.ButtonStyle { kind: .Primary, fill: true, radius: 8.0 }, MODE, .AskAccess)
+    }
+}

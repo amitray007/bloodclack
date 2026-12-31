@@ -1,116 +1,74 @@
-/// The window: one key, the switch list and the controls.
+/// The window: the switch list, the stage and the controls.
 namespace bloodclack.app
 
-pub const WINDOW_W: f32 = 440.0
-pub const WINDOW_H: f32 = 716.0
-priv const PAD: f32 = 24.0
-priv const ROW_W: f32 = WINDOW_W - 2.0 * PAD
-priv const LABEL_W: f32 = 64.0
-priv const VALUE_W: f32 = 104.0
-priv const SLIDER_W: f32 = ROW_W - LABEL_W - VALUE_W - 24.0
-priv const KEY_SIZE: f32 = 104.0
-priv const KEY_LABEL_H: f32 = 18.0
-priv const KEY_TRAVEL: f32 = 7.0
-priv const MODE: ui.tokens.Theme = .Dark
+pub const WINDOW_W: f32 = 960.0
+pub const WINDOW_H: f32 = 640.0
+priv const PAD: f32 = 20.0
+priv const GAP: f32 = 16.0
+priv const OUTPUT_W: f32 = 236.0
 
 pub fn draw(m: Model, mut v: ui.View<Msg>) {
-    let t = ui.Theme.dark()
-    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(PAD) })
-    v.col("root", ui.Box { h: .Fill, gap: 18.0, style: root }) { mut v =>
-        header(mut v, m)
-        if !m.hears_keys {
-            access_notice(mut v)
-        }
-        key(mut v, m.key_down, m.settings.on)
-        choice(mut v, "switch", "Switch", m.names.view_of(), m.settings.switch) { i => Msg.PickSwitch(i) }
-        choice(mut v, "material", "Material", ["As recorded", "Soft plastic"], if m.settings.soft_plastic { 1 } else { 0 }) { i => Msg.PickPlastic(i == 1) }
-        sliders(mut v, m.settings)
-        ui.kit.button(mut v, "reset", "Reset sound", ui.kit.ButtonStyle {}, MODE, .Reset)
-    }
-}
-
-priv fn header(mut v: ui.View<Msg>, m: Model) {
-    v.row("header", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-        let title = v.style(ui.Style { font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD) })
-        v.text("title", "Bloodclack", title)
-        v.col("sound", ui.Box { w: .Fixed { pt: 140.0 } }) { mut v => ui.kit.switch(mut v, "on", "Sound", m.settings.on, .Toggle, MODE) }
-    }
-}
-
-priv fn access_notice(mut v: ui.View<Msg>) {
-    let t = ui.Theme.dark()
-    let card = v.style(ui.Style { bg: .Some(t.surface), radius: 10.0, border_w: 1.0, border: .Some(t.border), pad: ui.Insets.all(14.0) })
-    v.col("access", ui.Box { gap: 10.0, style: card }) { mut v =>
-        let quiet = v.style(ui.Style { color: .Some(t.muted), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
-        v.text("why", "To hear your keys, allow Bloodclack under Input Monitoring.", quiet)
-        v.text("privacy", "It never stores or sends what you type.", quiet)
-        ui.kit.button(mut v, "allow", "Open settings", ui.kit.ButtonStyle { kind: .Primary }, MODE, .AskAccess)
-    }
-}
-
-/// A keycap over its base. The cap sinks while any key is held.
-priv fn key(mut v: ui.View<Msg>, down: bool, on: bool) {
-    let t = ui.Theme.dark()
-    v.row("key", ui.Box { justify: .Center }) { mut v =>
-        let base = v.style(ui.Style { bg: .Some(ui.Color.over_srgb(t.accent, t.bg, 0.55)), radius: 20.0, opacity: if on { 1.0 } else { 0.4 } })
-        v.stack("base", ui.Box { w: .Fixed { pt: KEY_SIZE }, h: .Fixed { pt: KEY_SIZE + KEY_TRAVEL }, style: base }) { mut v =>
-            let sink = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: if down { KEY_TRAVEL } else { 0.0 }, right: 0.0, bottom: 0.0 } })
-            v.col("sink", ui.Box { style: sink }) { mut v =>
-                let cap = v.style(ui.Style {
-                    bg: .Some(t.accent)
-                    hover_bg: .Some(ui.Color.over_srgb(t.accent, t.text, 0.08))
-                    pressed_bg: .Some(ui.Color.over_srgb(t.accent, t.bg, 0.12))
-                    radius: 20.0
-                    font: ui.Font.aligned(15.0, ui.FACE_MEDIUM, .Center)
-                    pad: ui.Insets { left: 0.0, top: (KEY_SIZE - KEY_LABEL_H) * 0.5, right: 0.0, bottom: 0.0 }
-                })
-                v.button_box("cap", "Try it", .Fixed { pt: KEY_SIZE }, .Fixed { pt: KEY_SIZE }, cap, .Preview)
+    let root = v.style(ui.Style { bg: .Some(look().bg) })
+    let main_w = v.width() - SIDEBAR_W - 2.0 * PAD
+    v.row("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        sidebar(mut v, m)
+        let pad = v.style(ui.Style { pad: ui.Insets.all(PAD) })
+        v.col("main", ui.Box { h: .Fill, gap: GAP, style: pad }) { mut v =>
+            stage(mut v, m, main_w)
+            v.row("controls", ui.Box { h: .Fill, gap: GAP }) { mut v =>
+                shape_panel(mut v, m.settings, main_w - OUTPUT_W - GAP)
+                output_panel(mut v, m.settings)
             }
         }
     }
 }
 
-priv fn choice(mut v: ui.View<Msg>, key: str, title: str, names: [str], picked: u64, pick: |u64| -> Msg) {
-    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
-        caption(mut v, title)
-        ui.kit.segments(mut v, "choices", names, picked, ROW_W, MODE, pick)
+priv fn shape_panel(mut v: ui.View<Msg>, s: Settings, w: f32) {
+    let card = v.style(panel(ui.Insets.all(16.0)))
+    v.col("shape", ui.Box { w: .Fixed { pt: w }, h: .Fill, gap: 14.0, style: card }) { mut v =>
+        v.row("top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            caption(mut v, "Shape")
+            ui.kit.segments(mut v, "material", ["As recorded", "Soft plastic"], if s.soft_plastic { 1 } else { 0 }, 208.0, MODE) { i => Msg.PickPlastic(i == 1) }
+        }
+        v.row("dials", ui.Box { justify: .SpaceEvenly }) { mut v =>
+            dial(mut v, "Tone", s.tone, ui.kit.SliderSpec { min: -1.0, max: 1.0, step: 0.05 }, percent(s.tone)) { x => Msg.Tone(x) }
+            dial(mut v, "Force", s.force, ui.kit.SliderSpec { min: 0.0, max: 1.0, step: 0.05 }, percent(2.0 * s.force - 1.0)) { x => Msg.Force(x) }
+            dial(mut v, "Pitch", s.pitch, ui.kit.SliderSpec { min: -6.0, max: 6.0, step: 0.5 }, semitones(s.pitch)) { x => Msg.Pitch(x) }
+        }
     }
 }
 
-priv fn caption(mut v: ui.View<Msg>, text: str) {
-    let quiet = v.style(ui.Style { color: .Some(ui.Theme.dark().muted), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
-    v.text("caption", text, quiet)
-}
-
-priv fn sliders(mut v: ui.View<Msg>, s: Settings) {
-    v.col("sliders", ui.Box { gap: 10.0 }) { mut v =>
-        slider(mut v, "Tone", s.tone, -1.0, 1.0, 0.05, percent(s.tone)) { x => Msg.Tone(x) }
-        slider(mut v, "Force", s.force, 0.0, 1.0, 0.05, percent(2.0 * s.force - 1.0)) { x => Msg.Force(x) }
-        slider(mut v, "Pitch", s.pitch, -6.0, 6.0, 0.5, semitones(s.pitch)) { x => Msg.Pitch(x) }
-        slider(mut v, "Volume", s.volume, 0.0, 1.0, 0.05, "${whole(s.volume * 100.0)}%") { x => Msg.Volume(x) }
-        slider(mut v, "Stereo", s.width, 0.0, 1.0, 0.05, "${whole(s.width * 100.0)}%") { x => Msg.Width(x) }
+priv fn output_panel(mut v: ui.View<Msg>, s: Settings) {
+    let card = v.style(panel(ui.Insets.all(16.0)))
+    v.col("output", ui.Box { w: .Fixed { pt: OUTPUT_W }, h: .Fill, gap: 28.0, style: card }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center }) { mut v => caption(mut v, "Output") }
+        level(mut v, "Volume", s.volume) { x => Msg.Volume(x) }
+        level(mut v, "Stereo width", s.width) { x => Msg.Width(x) }
     }
 }
 
-priv fn slider(mut v: ui.View<Msg>, name: str, value: f32, min: f32, max: f32, step: f32, shown: str, send: |f32| -> Msg) {
-    v.row(name, ui.Box { align: .Center, gap: 12.0 }) { mut v =>
-        let label = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
-        v.col("label", ui.Box { w: .Fixed { pt: LABEL_W } }) { mut v => v.text("text", name, label) }
-        ui.kit.slider(mut v, "slider", name, value, ui.kit.SliderSpec { min, max, step, width: SLIDER_W }, MODE, send)
-        let quiet = v.style(ui.Style { color: .Some(ui.Theme.dark().muted), font: ui.Font { size_pt: 13.0, tabular_digits: true } })
-        v.col("value", ui.Box { w: .Fixed { pt: VALUE_W } }) { mut v => v.text("text", shown, quiet) }
+priv fn level(mut v: ui.View<Msg>, name: str, value: f32, send: |f32| -> Msg) {
+    let k = look()
+    v.col(name, ui.Box { gap: 6.0 }) { mut v =>
+        v.row("words", ui.Box { justify: .SpaceBetween }) { mut v =>
+            let label = v.style(ink(k.muted, 13.0, ui.FACE_REGULAR))
+            v.text("name", name, label)
+            let number = v.style(ink(k.text, 13.0, ui.FACE_SEMIBOLD))
+            v.text("value", "${whole(value * 100.0)}%", number)
+        }
+        ui.kit.slider(mut v, "slider", name, value, ui.kit.SliderSpec { step: 0.05, width: OUTPUT_W - 34.0 }, MODE, send)
     }
 }
 
 /// `amount` runs from -1 to 1, and 0 is the sound as recorded.
 pub fn percent(amount: f32) -> str {
     let n = whole(amount * 100.0)
-    if n == 0 { "as recorded" } else if n > 0 { "+$n%" } else { "$n%" }
+    if n > 0 { "+$n%" } else { "$n%" }
 }
 
 pub fn semitones(amount: f32) -> str {
     if amount == 0.0 {
-        return "as recorded"
+        return "0 semitones"
     }
     let sign = if amount > 0.0 { "+" } else { "" }
     "$sign${audio.fmt_fixed(amount, 1)} semitones"

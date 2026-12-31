@@ -5,6 +5,9 @@ priv const PRESSES: u64 = 16
 /// Leaves room for a second key that is still ringing.
 priv const CEILING: f32 = 0.6
 priv const SAVE_DELAY_MS: i64 = 400
+priv const WAVE_BARS: u64 = 44
+/// About how long a finger holds a key.
+priv const PREVIEW_MS: i64 = 90
 
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
     provide { std.sys.Host, ui.WindowHost, bloodclack.bridge.Mac } {
@@ -19,9 +22,9 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
             banks.push(bloodclack.library.read_pack(packs, file)?)
         }
         let folder = settings_folder()
-        let model = Model { settings: read_settings(folder, files.view_of()), names: [s.name.clone() for s in sources] }
+        let model = Model { settings: read_settings(folder, files.view_of()), switches: sources }
         model.hears_keys = bloodclack.bridge.Mac.listen()
-        send_presses(banks[model.settings.switch], model.settings)
+        send_presses(banks[model.settings.switch], mut model)
         send_output(model.settings)
 
         let runner = ui.app.Runner.open<ui.app.Main, Msg>()
@@ -47,8 +50,9 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
                 match msg {
                     Msg.Preview => {
                         bloodclack.bridge.Mac.play(0)
-                        bloodclack.bridge.Mac.play(1)
+                        cmds.after(std.time.millis(PREVIEW_MS), .PreviewUp)
                     }
+                    Msg.PreviewUp => bloodclack.bridge.Mac.play(1)
                     Msg.AskAccess => bloodclack.bridge.Mac.ask_key_access()
                     Msg.CheckAccess => m.hears_keys = bloodclack.bridge.Mac.listen()
                     Msg.News => take_news(mut m, mut cmds)
@@ -61,7 +65,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
                 }
                 if m.settings != before {
                     if needs_new_presses(before, m.settings) {
-                        send_presses(banks[m.settings.switch], m.settings)
+                        send_presses(banks[m.settings.switch], mut m)
                     }
                     send_output(m.settings)
                     cmds.after(std.time.millis(SAVE_DELAY_MS), .Save)
@@ -99,15 +103,19 @@ priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridg
     }
 }
 
-priv fn send_presses(bank: bloodclack.engine.Bank, s: Settings) needs { bloodclack.bridge.Mac } {
+priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodclack.bridge.Mac } {
+    let downs = prepare(bank.downs.view_of(), m.settings.shape(), PRESSES, CEILING)
+    let ups = prepare(bank.ups.view_of(), m.settings.shape(), PRESSES, CEILING)
     bloodclack.bridge.Mac.begin_presses()
-    for press in prepare(bank.downs.view_of(), s.shape(), PRESSES, CEILING) {
+    for press in downs {
         bloodclack.bridge.Mac.add_press(0, press.view_of())
     }
-    for press in prepare(bank.ups.view_of(), s.shape(), PRESSES, CEILING) {
+    for press in ups {
         bloodclack.bridge.Mac.add_press(1, press.view_of())
     }
     bloodclack.bridge.Mac.use_presses()
+    m.down_wave = if downs.is_empty() { [] } else { outline(downs[0].view_of(), WAVE_BARS, CEILING) }
+    m.up_wave = if ups.is_empty() { [] } else { outline(ups[0].view_of(), WAVE_BARS, CEILING) }
 }
 
 priv fn send_output(s: Settings) needs { bloodclack.bridge.Mac } {

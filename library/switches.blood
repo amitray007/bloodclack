@@ -11,6 +11,10 @@ pub struct Source {
     /// File name of the recording without its extension.
     pub file: str
     pub name: str
+    /// What the author says was recorded.
+    pub switch: str
+    /// Colour of the switch's stem, 0xRRGGBB.
+    pub stem: u32
     pub title: str
     pub author: str
     pub url: str
@@ -27,6 +31,8 @@ pub fn sources() -> Vec<Source> {
         Source {
             file: "creamy-technics"
             name: "Creamy"
+            switch: "Gateron Yellow, lubed"
+            stem: 0xe9c23f
             title: "Keyboard typing sounds: Unidentified Technics keyboard"
             author: "zrrion"
             url: "https://freesound.org/people/zrrion/sounds/665075/"
@@ -34,6 +40,8 @@ pub fn sources() -> Vec<Source> {
         Source {
             file: "thock-aliyahb"
             name: "Thock"
+            switch: "Switch not named"
+            stem: 0x9a929c
             title: "Thocky Keyboard Typing (No Spaces)"
             author: "aliyahb"
             url: "https://freesound.org/people/aliyahb/sounds/869165/"
@@ -41,6 +49,8 @@ pub fn sources() -> Vec<Source> {
         Source {
             file: "click-boxjade"
             name: "Click"
+            switch: "Kailh Box Jade"
+            stem: 0x35b58c
             title: "Kailh Box Jade Switches Sound"
             author: "el_boss"
             url: "https://freesound.org/people/el_boss/sounds/643558/"
@@ -48,6 +58,8 @@ pub fn sources() -> Vec<Source> {
         Source {
             file: "tactile-ducky-brown"
             name: "Tactile"
+            switch: "Brown switches"
+            stem: 0x9b6239
             title: "Mechanical Keyboard Typing"
             author: "eclectic-kitty"
             url: "https://freesound.org/people/eclectic-kitty/sounds/757638/"
@@ -55,6 +67,8 @@ pub fn sources() -> Vec<Source> {
         Source {
             file: "linear-gateron-black"
             name: "Linear"
+            switch: "Gateron Black"
+            stem: 0x6b6470
             title: "Gateron Black Switches Sound"
             author: "el_boss"
             url: "https://freesound.org/people/el_boss/sounds/643559/"

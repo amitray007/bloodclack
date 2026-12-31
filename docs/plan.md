@@ -59,7 +59,12 @@ Not planned: accounts, analytics, sound pack stores.
 
 ## Look
 
-One key switch in a quiet window, with a single red accent. No dripping blood.
+Dark, with a single red accent. No dripping blood. The colours of switch stems are the exception, because they are facts about the switch.
+
+- **Stage:** one sculpted key is the star. The wave on its left is the sound of the press, the wave on its right the sound of the release. Both show the real sound and follow the controls.
+- **Sidebar:** the switches, each with its real stem colour and what the author says was recorded.
+- **Dials:** tone, force and pitch. Red ticks show how far a dial is from the recording.
+- **Motion:** the key moves at once, because it follows a finger. Only the light fades.
 
 ## Claims
 
