@@ -6,6 +6,7 @@ priv const SIDEBAR_W: f32 = 240.0
 priv const TITLE_BAR_H: f32 = 44.0
 priv const SWATCH: f32 = 36.0
 priv const STEM: f32 = 14.0
+priv const ROW_H: f32 = 42.0
 
 priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
     let k = look()
@@ -26,7 +27,7 @@ priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
         if !m.hears_keys {
             access_card(mut v)
         }
-        sound_row(mut v, m.settings.on)
+        live_rows(mut v, m)
     }
 }
 
@@ -74,9 +75,46 @@ priv fn swatch(mut v: ui.View<Msg>, stem: ui.Color, picked: bool) {
     }
 }
 
-priv fn sound_row(mut v: ui.View<Msg>, on: bool) {
-    let box = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 16.0, right: 0.0, bottom: 0.0 } })
-    v.col("sound", ui.Box { style: box }) { mut v => ui.kit.switch(mut v, "on", "Sound", on, .Toggle, MODE) }
+/// What makes a sound: the keys, with the shortcut that switches them, and the mouse.
+priv fn live_rows(mut v: ui.View<Msg>, m: Model) {
+    let box = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } })
+    v.col("sound", ui.Box { style: box }) { mut v =>
+        v.stack("keys", ui.Box { h: .Fixed { pt: ROW_H } }) { mut v =>
+            ui.kit.switch(mut v, "on", "Sound", m.settings.on, .Toggle, MODE)
+            let place = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 0.0, right: 70.0, bottom: 0.0 } })
+            v.row("place", ui.Box { h: .Fill, align: .Center, justify: .End, style: place }) { mut v => shortcut_chip(mut v, m) }
+        }
+        if m.recording {
+            let hint = v.style(ui.Style { pad: ui.Insets { left: 16.0, top: 0.0, right: 0.0, bottom: 8.0 }, ..ink(if m.refusal is .None { look().faint } else { look().red_light }, 12.0, ui.FACE_REGULAR) })
+            v.text("hint", recording_hint(m.refusal), hint)
+        }
+        ui.kit.switch(mut v, "mouse", "Mouse clicks", m.settings.mouse, .ToggleMouse, MODE)
+    }
+}
+
+priv fn shortcut_chip(mut v: ui.View<Msg>, m: Model) {
+    let k = look()
+    let unset = m.settings.shortcut == NO_SHORTCUT
+    let words = if m.recording { "Press keys" } else if unset { "Add shortcut" } else { m.shortcut_name }
+    let chip = v.style(ui.Style {
+        bg: .Some(if unset && !m.recording { k.sidebar } else { k.raised })
+        hover_bg: .Some(k.raised)
+        radius: 6.0
+        border_w: 1.0
+        border: .Some(if m.recording { k.red } else { rgb(0x4a434d) })
+        pad: ui.Insets.xy(7.0, 3.0)
+        ..ink(if m.recording { k.text } else { k.muted }, 12.0, ui.FACE_MEDIUM)
+    })
+    v.button_box("shortcut", words, .Hug, .Hug, chip, .RecordShortcut)
+    v.describe_label(if unset { "Add a sound shortcut" } else { "Sound shortcut, $words" })
+}
+
+priv fn recording_hint(refusal: Option<Refusal>) -> str {
+    match refusal {
+        .Some(Refusal.TooPlain) => "Hold two of ⌃ ⌥ ⌘ with a key"
+        .Some(Refusal.Taken) => "Another app has these keys"
+        .None => "Esc keeps it, Delete clears it"
+    }
 }
 
 priv fn access_card(mut v: ui.View<Msg>) {

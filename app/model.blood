@@ -11,6 +11,9 @@ pub enum Msg {
     Pitch(f32)
     Volume(f32)
     Width(f32)
+    ToggleMouse
+    /// Starts to listen for a new shortcut, or stops and keeps the old one.
+    RecordShortcut
     Reset
     /// The on-screen key was clicked; it comes up again by itself.
     Preview
@@ -37,6 +40,10 @@ pub struct Model {
     pub key_down: bool = false
     pub hears_keys: bool = false
     pub window_open: bool = true
+    pub recording: bool = false
+    pub refusal: Option<Refusal> = .None
+    /// The shortcut as the user reads it.
+    pub shortcut_name: str = ""
     pub window_w: f32 = WINDOW_W
     pub window_h: f32 = WINDOW_H
     pub art: Art = Art {}
@@ -52,10 +59,18 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
         Msg.Pitch(v) => m.settings.pitch = v
         Msg.Volume(v) => m.settings.volume = v
         Msg.Width(v) => m.settings.width = v
-        Msg.Reset => m.settings = Settings { on: m.settings.on, switch: m.settings.switch, volume: m.settings.volume, width: m.settings.width }
+        Msg.ToggleMouse => m.settings.mouse = !m.settings.mouse
+        Msg.RecordShortcut => {
+            m.recording = !m.recording
+            m.refusal = .None
+        }
+        Msg.Reset => m.settings = Settings { soft_plastic: false, tone: 0.0, force: 0.5, pitch: 0.0, ..m.settings }
         Msg.Preview => m.key_down = true
         Msg.PreviewUp => m.key_down = false
-        Msg.CloseWindow => m.window_open = false
+        Msg.CloseWindow => {
+            m.window_open = false
+            m.recording = false
+        }
         Msg.Resized(w, h) => {
             m.window_w = w
             m.window_h = h

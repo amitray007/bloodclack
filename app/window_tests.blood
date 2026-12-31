@@ -75,7 +75,13 @@ test "a switch row, the big key and the sound switch each do their job" {
     assert b.press(main_column().child("stage").child("middle").child("well").child("drop").child("press"), 0.0, 0.0)
     assert b.model.key_down
     assert b.model.settings.on
-    assert b.press(sidebar.child("sound").child("on"), 0.0, 0.0)
+    let live = sidebar.child("sound")
+    assert b.press(live.child("keys").child("on"), -80.0, 0.0)
+    assert !b.model.settings.on
+    assert b.press(live.child("mouse"), 0.0, 0.0)
+    assert b.model.settings.mouse
+    assert b.press(live.child("keys").child("place").child("shortcut"), 0.0, 0.0)
+    assert b.model.recording
     assert !b.model.settings.on
 }
 

@@ -13,6 +13,9 @@ pub struct Settings {
     pub volume: f32 = 0.5
     /// 0 plays every key in the middle; 1 spreads the keyboard from ear to ear.
     pub width: f32 = 0.35
+    pub mouse: bool = false
+    /// Switches the sound from any app; see `shortcut.blood`.
+    pub shortcut: u32 = NO_SHORTCUT
 }
 
 pub fn Settings.shape(s: Settings) -> bloodclack.engine.Shape {
@@ -43,6 +46,8 @@ pub fn Settings.to_text(s: Settings, switches: [str]) -> str {
     out.push("pitch = ${audio.fmt_fixed(s.pitch, 2)}\n")
     out.push("volume = ${audio.fmt_fixed(s.volume, 2)}\n")
     out.push("width = ${audio.fmt_fixed(s.width, 2)}\n")
+    out.push("mouse = ${s.mouse}\n")
+    out.push("shortcut = ${s.shortcut}\n")
     out
 }
 
@@ -66,6 +71,8 @@ priv fn Settings.set(mut s: Settings, name: str, value: str, switches: [str]) {
         "pitch" => s.pitch = number(value, -6.0, 6.0) ?? s.pitch
         "volume" => s.volume = number(value, 0.0, 1.0) ?? s.volume
         "width" => s.width = number(value, 0.0, 1.0) ?? s.width
+        "mouse" => s.mouse = value == "true"
+        "shortcut" => s.shortcut = read_shortcut(value) ?? s.shortcut
         _ => {}
     }
 }

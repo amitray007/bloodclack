@@ -44,9 +44,10 @@ priv fn all_shots() -> Vec<Shot> {
     [
         Shot { name: "rest", model: base(bloodclack.app.Settings {}) }
         Shot { name: "held", model: bloodclack.app.Model { key_down: true, ..base(bloodclack.app.Settings { switch: 2 }) } }
-        Shot { name: "shaped", model: base(bloodclack.app.Settings { switch: 1, soft_plastic: true, tone: -0.3, force: 0.8, pitch: -1.5 }) }
+        Shot { name: "shaped", model: bloodclack.app.Model { shortcut_name: "⌃⌥S", ..base(bloodclack.app.Settings { switch: 1, soft_plastic: true, tone: -0.3, force: 0.8, pitch: -1.5, mouse: true, shortcut: 0x1801 }) } }
         Shot { name: "off", model: base(bloodclack.app.Settings { on: false, switch: 3 }) }
         Shot { name: "no-access", model: bloodclack.app.Model { hears_keys: false, ..base(bloodclack.app.Settings { switch: 4 }) } }
+        Shot { name: "recording", model: bloodclack.app.Model { recording: true, refusal: .Some(.TooPlain), hears_keys: false, ..base(bloodclack.app.Settings { mouse: true }) } }
         Shot { name: "large", model: base(bloodclack.app.Settings {}), w: 1320.0, h: 860.0 }
     ]
 }

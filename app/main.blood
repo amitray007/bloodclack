@@ -23,6 +23,10 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
         model.hears_keys = bloodclack.bridge.Mac.listen()
         send_presses(banks[model.settings.switch], mut model)
         send_output(model.settings)
+        if !bloodclack.bridge.Mac.use_shortcut(model.settings.shortcut) {
+            std.sys.Stdio.eprintln("bloodclack: another app holds the shortcut")
+        }
+        model.shortcut_name = name_of(model.settings.shortcut)
 
         let runner = ui.app.Runner.open<ui.app.Main, Msg>()
         defer runner.close()
@@ -44,6 +48,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
             |mut m: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>| {
                 let before = m.settings
                 let was_open = m.window_open
+                let was_recording = m.recording
                 m.apply(msg)
                 match msg {
                     Msg.Preview => {
@@ -67,6 +72,12 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
                     }
                     send_output(m.settings)
                     cmds.after(std.time.millis(SAVE_DELAY_MS), .Save)
+                }
+                if m.recording != was_recording {
+                    bloodclack.bridge.Mac.record_shortcut(m.recording)
+                    if !m.recording {
+                        let _ = bloodclack.bridge.Mac.use_shortcut(m.settings.shortcut)
+                    }
                 }
                 if m.window_open != was_open {
                     bloodclack.bridge.Mac.set_window_open(m.window_open)
@@ -104,6 +115,37 @@ priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridg
     if news & bloodclack.bridge.COMMAND_QUIT != 0 {
         cmds.push(.Quit)
     }
+    if news & bloodclack.bridge.SHORTCUT_KEPT != 0 {
+        m.recording = false
+    }
+    if m.recording && news & bloodclack.bridge.SHORTCUT_PICKED != 0 {
+        pick_shortcut(mut m, bloodclack.bridge.Mac.picked_shortcut())
+    }
+}
+
+/// Takes the shortcut into use, or keeps listening and says why not.
+priv fn pick_shortcut(mut m: Model, shortcut: u32) needs { bloodclack.bridge.Mac } {
+    if shortcut != NO_SHORTCUT && !is_safe_shortcut(shortcut) {
+        m.refusal = .Some(.TooPlain)
+        return
+    }
+    if !bloodclack.bridge.Mac.use_shortcut(shortcut) {
+        m.refusal = .Some(.Taken)
+        return
+    }
+    m.settings.shortcut = shortcut
+    m.shortcut_name = name_of(shortcut)
+    m.recording = false
+}
+
+priv fn name_of(shortcut: u32) -> str needs { bloodclack.bridge.Mac } {
+    if shortcut == NO_SHORTCUT {
+        return ""
+    }
+    let room: Vec<u8> = Vec.filled(32, 0)
+    let n = bloodclack.bridge.Mac.key_name(shortcut, mut room)
+    let key = try { std.text.from_utf8_slice(room.slice(0, n.to_u64()).view_of())? } catch { std.Malformed { .. } => "?" }
+    shortcut_text(shortcut, key)
 }
 
 priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodclack.bridge.Mac } {
@@ -122,6 +164,7 @@ priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodcl
 
 priv fn send_output(s: Settings) needs { bloodclack.bridge.Mac } {
     bloodclack.bridge.Mac.set_output(s.on, s.gain(), s.width)
+    bloodclack.bridge.Mac.set_mouse(s.mouse)
 }
 
 priv fn resources() -> str needs { bloodclack.bridge.Mac } fails { std.Malformed } {

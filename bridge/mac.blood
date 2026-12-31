@@ -5,6 +5,8 @@ pub const COMMAND_TOGGLE: u32 = 1
 pub const COMMAND_SHOW: u32 = 2
 pub const COMMAND_QUIT: u32 = 4
 pub const KEY_IS_DOWN: u32 = 8
+pub const SHORTCUT_PICKED: u32 = 16
+pub const SHORTCUT_KEPT: u32 = 32
 
 pub extern service Mac {
     /// Opens the sound output and the key thread. False when there is no sound output.
@@ -16,6 +18,13 @@ pub extern service Mac {
     fn use_presses() = "bc_mac_use_presses"
     fn set_output(on: bool, gain: f32, width: f32) = "bc_mac_set_output"
     fn play(travel: u32) = "bc_mac_play"
+    fn set_mouse(on: bool) = "bc_mac_set_mouse"
+    /// Switches the sound from any app. 0 removes it. False when another app holds the keys.
+    fn use_shortcut(shortcut: u32) -> bool = "bc_mac_use_shortcut"
+    /// While on, a key press in the window arrives as `SHORTCUT_PICKED` news.
+    fn record_shortcut(on: bool) = "bc_mac_record_shortcut"
+    fn picked_shortcut() -> u32 = "bc_mac_picked_shortcut"
+    fn key_name(shortcut: u32, mut out: [u8]) -> u32 = "bc_mac_key_name"
     /// True once keys arrive; false until the user allows Input Monitoring.
     fn listen() -> bool = "bc_mac_listen"
     fn ask_key_access() = "bc_mac_ask_key_access"

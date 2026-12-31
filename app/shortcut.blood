@@ -1,0 +1,61 @@
+/// The shortcut that switches the sound from any app. It is one number: the key code plus
+/// macOS's modifier bits above it.
+namespace bloodclack.app
+
+pub const NO_SHORTCUT: u32 = 0
+priv const KEY_CODE: u32 = 0x7F
+priv const COMMAND: u32 = 0x100
+priv const SHIFT: u32 = 0x200
+priv const OPTION: u32 = 0x800
+priv const CONTROL: u32 = 0x1000
+/// F1 to F20.
+priv const FUNCTION_KEYS: [u32; 20] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+
+/// Why the last pressed keys did not become the shortcut.
+@derive(Copy, Eq)
+pub enum Refusal {
+    TooPlain
+    Taken
+}
+
+/// macOS gives a shortcut to one app only. Fewer than two of these modifiers would take keys
+/// such as Command-C away from every other app.
+pub fn is_safe_shortcut(shortcut: u32) -> bool {
+    let held: u64 = 0
+    for bit in [COMMAND, OPTION, CONTROL] {
+        if shortcut & bit != 0 {
+            held += 1
+        }
+    }
+    held >= 2 || is_function_key(shortcut & KEY_CODE)
+}
+
+priv fn is_function_key(code: u32) -> bool {
+    for f in FUNCTION_KEYS {
+        if f == code {
+            return true
+        }
+    }
+    false
+}
+
+/// The shortcut as macOS writes it, in Apple's order.
+pub fn shortcut_text(shortcut: u32, key: str) -> str {
+    let out = ""
+    for (bit, sign) in [(CONTROL, "⌃"), (OPTION, "⌥"), (SHIFT, "⇧"), (COMMAND, "⌘")] {
+        if shortcut & bit != 0 {
+            out.push(sign)
+        }
+    }
+    out.push(key)
+    out
+}
+
+priv fn read_shortcut(text: str) -> Option<u32> {
+    let v = try { std.num.parse_u64(text)? } catch {
+        std.Malformed { .. } => return .None
+        std.Overflow => return .None
+    }
+    let known = (KEY_CODE | COMMAND | SHIFT | OPTION | CONTROL).to_u64()
+    if v <= known && is_safe_shortcut(v.to_u32()) { .Some(v.to_u32() & known.to_u32()) } else { .None }
+}

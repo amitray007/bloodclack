@@ -16,7 +16,7 @@ Package {
         macos: Link {
             c_sources: ["bridge/bridge.m"]
             c_flags: ["-std=c23", "-fobjc-arc"]
-            frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "QuartzCore"]
+            frameworks: ["AppKit", "AudioToolbox", "Carbon", "CoreAudio", "CoreGraphics", "QuartzCore"]
         }
     }
 }

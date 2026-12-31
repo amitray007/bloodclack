@@ -1,10 +1,13 @@
-// The only native code in Bloodclack: key events, sound output, the menu bar item.
+// The only native code in Bloodclack: key and mouse events, the sound shortcut, sound output,
+// the menu bar item.
 //
-// Privacy: a key event becomes "down or up" and a left-right position, then the key code is
+// Privacy: a key or mouse event becomes "down or up" and a left-right position, then it is
 // gone. Nothing here stores, logs or sends it, and nothing here opens a network connection.
+// The one key that is kept is the shortcut the user picks.
 
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <Carbon/Carbon.h>
 #include <fcntl.h>
 #include <math.h>
 #include <os/lock.h>
@@ -14,10 +17,12 @@
 
 enum { TRAVELS = 2, SLOTS = 16, MAX_FRAMES = 13000, VOICES = 24, QUEUE = 256 };
 enum { DOWN = 0, UP = 1 };
-enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8 };
+enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8, SHORTCUT_PICKED = 16, SHORTCUT_KEPT = 32 };
 static const double kSampleRate = 48000.0;
 static const UInt32 kBufferFrames = 128;
 static const double kIdleSeconds = 20.0;
+// A mouse button is smaller and nearer than a key.
+static const float kMouseLevel = 0.5f;
 
 // ---- Presses, written by the app and read by the audio thread
 
@@ -50,7 +55,7 @@ void bc_mac_use_presses(void) { atomic_store(&g_live_bank, 1 - atomic_load(&g_li
 
 // ---- Sound output
 
-typedef struct { uint8_t travel; float pan; } Hit;
+typedef struct { uint8_t travel; float pan, level; } Hit;
 typedef struct { float pcm[MAX_FRAMES]; uint32_t frames, at; float left, right; } Voice;
 
 static Hit g_hits[QUEUE];
@@ -76,8 +81,8 @@ static void start_voice(Hit hit) {
     voice->at = 0;
     // Constant power, so a key at the side is as loud as one in the middle.
     float angle = (float)M_PI_4 * (1.0f + hit.pan * atomic_load(&g_width));
-    voice->left = cosf(angle) * (float)M_SQRT2;
-    voice->right = sinf(angle) * (float)M_SQRT2;
+    voice->left = cosf(angle) * (float)M_SQRT2 * hit.level;
+    voice->right = sinf(angle) * (float)M_SQRT2 * hit.level;
 }
 
 // Leaves normal levels alone and rounds off peaks when loud keys overlap.
@@ -146,12 +151,12 @@ static void stop_output_when_idle(void) {
     os_unfair_lock_unlock(&g_output_lock);
 }
 
-static void play(uint8_t travel, float pan) {
+static void play(uint8_t travel, float pan, float level) {
     if (!atomic_load(&g_on)) return;
     os_unfair_lock_lock(&g_hit_lock);
     uint32_t head = atomic_load(&g_hit_head);
     if (head - atomic_load(&g_hit_tail) < QUEUE) {
-        g_hits[head % QUEUE] = (Hit){travel, pan};
+        g_hits[head % QUEUE] = (Hit){travel, pan, level};
         atomic_store(&g_hit_head, head + 1);
     }
     os_unfair_lock_unlock(&g_hit_lock);
@@ -159,7 +164,16 @@ static void play(uint8_t travel, float pan) {
     if (!atomic_load(&g_running)) start_output();
 }
 
-void bc_mac_play(uint32_t travel) { play(travel == UP ? UP : DOWN, 0.0f); }
+static atomic_bool g_mouse = false;
+static _Atomic double g_last_click = -1.0;
+
+// A click on the key on screen has already sounded when mouse clicks are on.
+void bc_mac_play(uint32_t travel) {
+    if (now_seconds() - atomic_load(&g_last_click) < 0.15) return;
+    play(travel == UP ? UP : DOWN, 0.0f, 1.0f);
+}
+
+void bc_mac_set_mouse(bool on) { atomic_store(&g_mouse, on); }
 
 void bc_mac_set_output(bool on, float gain, float width) {
     atomic_store(&g_on, on);
@@ -228,15 +242,28 @@ static bool modifier_is_down(int64_t key, CGEventFlags flags) {
 
 static CFMachPortRef g_tap;
 
-static CGEventRef on_key(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *ctx) {
+static void on_mouse(CGEventType type, CGEventRef event) {
+    if (!atomic_load(&g_mouse) || !atomic_load(&g_on)) return;
+    CGRect screen = CGDisplayBounds(CGMainDisplayID());
+    float across = (float)((CGEventGetLocation(event).x - screen.origin.x) / screen.size.width);
+    bool down = type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown;
+    atomic_store(&g_last_click, now_seconds());
+    play(down ? DOWN : UP, fmaxf(-1.0f, fminf(1.0f, 2.0f * across - 1.0f)), kMouseLevel);
+}
+
+static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *ctx) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         CGEventTapEnable(g_tap, true);
+        return event;
+    }
+    if (type != kCGEventKeyDown && type != kCGEventKeyUp && type != kCGEventFlagsChanged) {
+        on_mouse(type, event);
         return event;
     }
     if (type == kCGEventKeyDown && CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat)) return event;
     int64_t key = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
     bool down = type == kCGEventKeyDown || (type == kCGEventFlagsChanged && modifier_is_down(key, CGEventGetFlags(event)));
-    play(down ? DOWN : UP, pan_of(key));
+    play(down ? DOWN : UP, pan_of(key), 1.0f);
     if (atomic_load(&g_window_open)) {
         if (down) atomic_fetch_or(&g_news, KEY_IS_DOWN);
         else atomic_fetch_and(&g_news, ~KEY_IS_DOWN);
@@ -270,13 +297,129 @@ void bc_mac_ask_key_access(void) {
 bool bc_mac_listen(void) {
     if (g_tap) return true;
     if (!CGPreflightListenEventAccess()) return false;
-    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) | CGEventMaskBit(kCGEventFlagsChanged);
-    g_tap = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionListenOnly, mask, on_key, NULL);
+    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) | CGEventMaskBit(kCGEventFlagsChanged)
+        | CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventLeftMouseUp) | CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventRightMouseUp);
+    g_tap = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionListenOnly, mask, on_event, NULL);
     if (!g_tap) return false;
     CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(NULL, g_tap, 0);
     CFRunLoopAddSource(g_loop, source, kCFRunLoopCommonModes);
     CFRelease(source);
     return true;
+}
+
+// ---- The sound shortcut. Main thread only.
+//
+// A shortcut is one number: the key code plus Carbon's modifier bits, which start above it.
+// 0 means none. macOS sends a registered shortcut without any permission.
+
+enum { KEY_CODE = 0x7F };
+static EventHotKeyRef g_hot_key;
+static id g_recorder, g_resign;
+static atomic_uint g_picked = 0;
+
+static void tell(uint32_t news) {
+    atomic_fetch_or(&g_news, news);
+    wake_app();
+}
+
+static OSStatus on_hot_key(EventHandlerCallRef next, EventRef event, void *ctx) {
+    tell(COMMAND_TOGGLE);
+    return noErr;
+}
+
+static void drop_hot_key(void) {
+    if (g_hot_key) UnregisterEventHotKey(g_hot_key);
+    g_hot_key = NULL;
+}
+
+// Replaces the shortcut. False when another app holds the keys for itself.
+bool bc_mac_use_shortcut(uint32_t shortcut) {
+    static EventHandlerRef handler;
+    if (!handler) {
+        EventTypeSpec pressed = {kEventClassKeyboard, kEventHotKeyPressed};
+        InstallEventHandler(GetEventDispatcherTarget(), on_hot_key, 1, &pressed, NULL, &handler);
+    }
+    drop_hot_key();
+    if (shortcut == 0) return true;
+    EventHotKeyID name = {.signature = 'BLUD', .id = 1};
+    return RegisterEventHotKey(shortcut & KEY_CODE, shortcut & ~KEY_CODE, name, GetEventDispatcherTarget(), 0, &g_hot_key) == noErr;
+}
+
+static uint32_t carbon_modifiers(NSEventModifierFlags flags) {
+    return (flags & NSEventModifierFlagCommand ? cmdKey : 0) | (flags & NSEventModifierFlagShift ? shiftKey : 0)
+        | (flags & NSEventModifierFlagOption ? optionKey : 0) | (flags & NSEventModifierFlagControl ? controlKey : 0);
+}
+
+static NSEvent *record(NSEvent *event) {
+    if (event.isARepeat) return nil;
+    uint32_t modifiers = carbon_modifiers(event.modifierFlags);
+    bool plain = modifiers == 0;
+    if (plain && event.keyCode == kVK_Escape) {
+        tell(SHORTCUT_KEPT);
+        return nil;
+    }
+    bool remove = plain && (event.keyCode == kVK_Delete || event.keyCode == kVK_ForwardDelete);
+    atomic_store(&g_picked, remove ? 0 : (event.keyCode & KEY_CODE) | modifiers);
+    tell(SHORTCUT_PICKED);
+    return nil;
+}
+
+// While on, key presses in the window become shortcut picks and go no further.
+void bc_mac_record_shortcut(bool on) {
+    if (g_recorder) [NSEvent removeMonitor:g_recorder];
+    if (g_resign) [NSNotificationCenter.defaultCenter removeObserver:g_resign];
+    g_recorder = g_resign = nil;
+    if (!on) return;
+    // The old shortcut must reach the recorder instead of switching the sound.
+    drop_hot_key();
+    g_recorder = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) { return record(event); }];
+    g_resign = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        tell(SHORTCUT_KEPT);
+    }];
+}
+
+uint32_t bc_mac_picked_shortcut(void) { return atomic_load(&g_picked); }
+
+static NSString *named_key(uint32_t code) {
+    static NSDictionary<NSNumber *, NSString *> *names;
+    if (!names) names = @{
+        @(kVK_Space): @"Space", @(kVK_Return): @"Return", @(kVK_Tab): @"Tab", @(kVK_Escape): @"Esc", @(kVK_Delete): @"Delete",
+        @(kVK_ForwardDelete): @"Del", @(kVK_ANSI_KeypadEnter): @"Enter", @(kVK_Home): @"Home", @(kVK_End): @"End",
+        @(kVK_PageUp): @"PgUp", @(kVK_PageDown): @"PgDn", @(kVK_LeftArrow): @"Left", @(kVK_RightArrow): @"Right",
+        @(kVK_UpArrow): @"Up", @(kVK_DownArrow): @"Down",
+        @(kVK_F1): @"F1", @(kVK_F2): @"F2", @(kVK_F3): @"F3", @(kVK_F4): @"F4", @(kVK_F5): @"F5", @(kVK_F6): @"F6", @(kVK_F7): @"F7",
+        @(kVK_F8): @"F8", @(kVK_F9): @"F9", @(kVK_F10): @"F10", @(kVK_F11): @"F11", @(kVK_F12): @"F12", @(kVK_F13): @"F13",
+        @(kVK_F14): @"F14", @(kVK_F15): @"F15", @(kVK_F16): @"F16", @(kVK_F17): @"F17", @(kVK_F18): @"F18", @(kVK_F19): @"F19",
+        @(kVK_F20): @"F20",
+    };
+    return names[@(code)];
+}
+
+// What the current keyboard layout prints on the key.
+static NSString *printed_key(uint32_t code) {
+    TISInputSourceRef layout = TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
+    if (!layout) return nil;
+    CFDataRef data = TISGetInputSourceProperty(layout, kTISPropertyUnicodeKeyLayoutData);
+    UniChar letters[4];
+    UniCharCount count = 0;
+    UInt32 dead = 0;
+    if (data) UCKeyTranslate((const UCKeyboardLayout *)CFDataGetBytePtr(data), (UInt16)code, kUCKeyActionDisplay, 0, LMGetKbdType(), kUCKeyTranslateNoDeadKeysMask, &dead, 4, &count, letters);
+    CFRelease(layout);
+    return count > 0 ? [NSString stringWithCharacters:letters length:count].uppercaseString : nil;
+}
+
+static uint32_t copy_text(const char *text, uint8_t *out, size_t room) {
+    size_t n = text ? strlen(text) : 0;
+    if (n > room) return 0;
+    memcpy(out, text, n);
+    return (uint32_t)n;
+}
+
+// Writes the name of the shortcut's key, without its modifiers, and returns its length.
+uint32_t bc_mac_key_name(uint32_t shortcut, uint8_t *out, size_t room) {
+    uint32_t code = shortcut & KEY_CODE;
+    NSString *name = named_key(code) ?: printed_key(code) ?: @"?";
+    return copy_text(name.UTF8String, out, room);
 }
 
 // ---- Menu bar
@@ -305,8 +448,7 @@ bool bc_mac_listen(void) {
     return entry;
 }
 - (void)send:(NSMenuItem *)entry {
-    atomic_fetch_or(&g_news, (unsigned)entry.tag);
-    wake_app();
+    tell((uint32_t)entry.tag);
 }
 - (void)showOn:(BOOL)on {
     self.toggle.state = on ? NSControlStateValueOn : NSControlStateValueOff;
@@ -342,9 +484,5 @@ bool bc_mac_start(void) {
 
 // Writes the path of the app's resources and returns its length, or 0 when it does not fit.
 uint32_t bc_mac_resources(uint8_t *out, size_t room) {
-    const char *path = NSBundle.mainBundle.resourcePath.fileSystemRepresentation;
-    size_t n = path ? strlen(path) : 0;
-    if (n > room) return 0;
-    memcpy(out, path, n);
-    return (uint32_t)n;
+    return copy_text(NSBundle.mainBundle.resourcePath.fileSystemRepresentation, out, room);
 }
