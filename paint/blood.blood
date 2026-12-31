@@ -1,15 +1,10 @@
-/// The app's blood: on the key, along the top of the stage, as the wave, and as a single drop.
+/// The app's blood: on the key, along the top of the stage, as the wave, and as the mark.
 namespace bloodclack.paint
 
 /// A run of blood down a wall, with a bead at its lower end.
 priv fn run_down(mut flows: Vec<Flow>, x: f32, top: f32, bottom: f32, r: f32) {
     flows.push(Flow { x0: x, y0: top, r0: r * 1.25, x1: x + r * 0.15, y1: bottom, r1: r * 0.72 })
     flows.push(bead(x + r * 0.15, bottom, r * 1.2))
-}
-
-/// A drop whose round part has radius `r` and its middle at `x`, `y`.
-priv fn drop_at(mut flows: Vec<Flow>, x: f32, y: f32, r: f32) {
-    flows.push(Flow { x0: x, y0: y - 2.1 * r, r0: r * 0.06, x1: x, y1: y, r1: r })
 }
 
 /// Size of the key's blood in points: the keycap with its well.
@@ -61,12 +56,16 @@ pub fn curtain_blood(w: f32) -> Vec<Flow> {
     flows
 }
 
-/// One drop with its shadow in a box of `w` by `h` points.
-pub fn single_drop(w: f32, h: f32) -> Vec<Flow> {
-    let flows: Vec<Flow> = []
-    let r = std.f32.min(w * 0.34, h * 0.25)
-    drop_at(mut flows, w * 0.5, h - r - 7.0, r)
-    flows
+/// The mark: a drop with the cross of a switch stem pressed through it, as under a keycap.
+pub const MARK_W: f32 = 96.0
+pub const MARK_H: f32 = 134.0
+priv const MARK_ROUND: f32 = 40.0
+priv const MARK_MIDDLE: f32 = 84.0
+
+pub fn paint_mark(scale: f32, blood: Blood) -> Picture {
+    let drop = Flow { x0: MARK_W * 0.5, y0: 6.0, r0: 2.0, x1: MARK_W * 0.5, y1: MARK_MIDDLE, r1: MARK_ROUND }
+    let socket = Socket { x: MARK_W * 0.5, y: MARK_MIDDLE, arm: 22.0, half: 6.4 }
+    paint_pressed([drop], .Some(socket), MARK_W, MARK_H, scale, blood)
 }
 
 /// The two halves of a sound as blood: from each side of the key a strand swings up and down

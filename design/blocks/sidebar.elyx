@@ -22,7 +22,7 @@ export sidebar = frame {
 
     logo = frame {
       width: 26px,
-      height: 34px,
+      height: 36px,
       fill: {image: {ref: dropImage, sizing: .stretch}}
     }
 

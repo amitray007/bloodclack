@@ -83,11 +83,30 @@ priv const DRY: Substance = Substance {
     shine: 0.1
 }
 
+/// The socket of a keycap: a cross pressed through the liquid down to the ground.
+@derive(Copy)
+pub struct Socket {
+    pub x: f32
+    pub y: f32
+    /// From the middle to the end of an arm.
+    pub arm: f32
+    /// Half the width of an arm.
+    pub half: f32
+}
+
 /// Paints `flows`, given in points, into a picture of `w` by `h` points at `scale` pixels each.
 pub fn paint_liquid(flows: [Flow], w: f32, h: f32, scale: f32, blood: Blood) -> Picture {
+    paint_pressed(flows, .None, w, h, scale, blood)
+}
+
+/// Like `paint_liquid`, with a socket pressed into the liquid.
+pub fn paint_pressed(flows: [Flow], socket: Option<Socket>, w: f32, h: f32, scale: f32, blood: Blood) -> Picture {
     let pw = (w * scale).to_u64()
     let ph = (h * scale).to_u64()
     let (field, dome) = surface(flows, pw, ph, scale)
+    if socket is .Some(cut) {
+        press(mut field, mut dome, cut, pw, scale)
+    }
     let stuff = if blood.wet { mixed(DARK, BRIGHT, blood.heat) } else { DRY }
     // Most of a picture is empty, and so stays as it is made here.
     let rgba: Vec<u8> = Vec.filled(pw * ph * 4, 0)
@@ -183,6 +202,32 @@ priv fn melt_in(mut all: Vec<Near>, mut rope: Vec<Near>, top: u64, low: u64) {
 
 priv fn row_of(y: f32, scale: f32, ph: u64) -> u64 {
     std.num.min((std.f32.max(y, 0.0) * scale).to_u64(), ph)
+}
+
+/// The liquid stands back from the socket and rounds down to its edge.
+priv fn press(mut field: Vec<f32>, mut dome: Vec<f32>, cut: Socket, pw: u64, scale: f32) {
+    let lip = cut.half * 0.9
+    for i in 0..field.len() {
+        let away = distance_to_cross(cut, ((i % pw).to_f32() + 0.5) / scale, ((i / pw).to_f32() + 0.5) / scale)
+        field[i] = std.f32.max(field[i], 0.0 - away)
+        if away < lip {
+            let u = 1.0 - std.f32.max(away, 0.0) / lip
+            dome[i] = dome[i] * std.f32.sqrt(1.0 - u * u)
+        }
+    }
+}
+
+/// Signed distance to a cross with rounded ends, below 0 inside.
+priv fn distance_to_cross(cut: Socket, x: f32, y: f32) -> f32 {
+    let dx = std.f32.abs(x - cut.x)
+    let dy = std.f32.abs(y - cut.y)
+    let round = cut.half * 0.35
+    std.f32.min(distance_to_box(dx, dy, cut.arm - round, cut.half - round), distance_to_box(dx, dy, cut.half - round, cut.arm - round)) - round
+}
+
+priv fn distance_to_box(dx: f32, dy: f32, half_w: f32, half_h: f32) -> f32 {
+    let (x, y) = (dx - half_w, dy - half_h)
+    length(std.f32.max(x, 0.0), std.f32.max(y, 0.0)) + std.f32.min(std.f32.max(x, y), 0.0)
 }
 
 /// Exact for ends of different size: the sides touch both round ends without a corner.

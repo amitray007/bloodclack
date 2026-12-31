@@ -13,8 +13,6 @@ priv const TOP_H: f32 = 108.0
 priv const WELL: f32 = 12.0
 /// The stain on the keycap, in place of a letter.
 priv const LEGEND: ui.Size = ui.Size { w: 112.0, h: 112.0 }
-/// The app icon has a plain drop instead, which still reads at 16 pixels.
-priv const ICON_LEGEND: ui.Size = ui.Size { w: 58.0, h: 76.0 }
 /// Middle of the legend, from the top of the well.
 priv const LEGEND_MIDDLE: f32 = 78.0
 priv const KEY_TRAVEL: f32 = 9.0
@@ -69,7 +67,7 @@ priv fn stage(mut v: ui.View<Msg>, m: Model, w: f32, h: f32) {
         v.image("curtain", ui.Size { w, h: bloodclack.paint.CURTAIN_H }, m.art.curtain)
         v.col("middle", ui.Box { h: .Fill, align: .Center }) { mut v =>
             v.spacer("above", .Fixed { pt: 1.0 }, .Fixed { pt: h * MIDDLE - (KEY_H * 0.5 + WELL) * zoom })
-            keycap(mut v, m.key_down, m.art.key, m.art.stain, LEGEND, zoom)
+            keycap(mut v, m.key_down, m.art.key, m.art.stain, zoom)
         }
         headline(mut v, m)
     }
@@ -157,7 +155,7 @@ priv fn splash(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f32
 }
 
 /// A sculpted keycap in its well, with the blood on top. The blood moves with the key.
-priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, mark: ui.ImageId, mark_size: ui.Size, zoom: f32) {
+priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, stain: ui.ImageId, zoom: f32) {
     let p = plastic()
     let well = v.style(ui.Style {
         gradient: .Some(ui.Gradient { from: rgb(0x030203), to: look().raised, vertical: true })
@@ -201,20 +199,43 @@ priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, mark: ui.Imag
             v.decorative()
             v.image("blood", ui.Size { w: bloodclack.paint.KEY_ART_W * zoom, h: bloodclack.paint.KEY_ART_H * zoom }, blood)
         }
-        let legend = v.style(ui.Style { pad: ui.Insets { left: (KEY_W * 0.5 + WELL - mark_size.w * 0.5) * zoom, top: sink + (LEGEND_MIDDLE - mark_size.h * 0.5) * zoom, right: 0.0, bottom: 0.0 }, snap_children: true })
+        let legend = v.style(ui.Style { pad: ui.Insets { left: (KEY_W * 0.5 + WELL - LEGEND.w * 0.5) * zoom, top: sink + (LEGEND_MIDDLE - LEGEND.h * 0.5) * zoom, right: 0.0, bottom: 0.0 }, snap_children: true })
         v.col("legend", ui.Box { style: legend }) { mut v =>
             v.decorative()
-            v.image("mark", ui.Size { w: mark_size.w * zoom, h: mark_size.h * zoom }, mark)
+            v.image("stain", ui.Size { w: LEGEND.w * zoom, h: LEGEND.h * zoom }, stain)
         }
     }
 }
 
-/// The app icon: the key alone, in its own light. `size` is the side of the square.
+/// Corner of Apple's icon tile, as a share of its side.
+priv const ICON_CORNER: f32 = 185.0 / 824.0
+priv const ICON_MARK_H: f32 = 0.79
+
+/// The app icon: one black keycap, seen from above, with the mark in its dish. `size` is the
+/// side of the square.
 pub fn draw_icon(m: Model, mut v: ui.View<Msg>, size: f32) {
-    let k = look()
-    let floor = v.style(ui.Style { gradient: .Some(ui.Gradient { from: rgb(0x2b1c20), to: k.bg, vertical: true }) })
-    v.stack("icon", ui.Box { h: .Fixed { pt: size }, style: floor }) { mut v =>
-        v.canvas_static("light", ui.Size { w: size, h: size }) { mut c => glow(mut c, size * 0.5, size * 0.55, size * 0.62, 1.0) }
-        v.col("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => keycap(mut v, false, m.art.key, m.art.drop, ICON_LEGEND, size / 250.0) }
+    let p = plastic()
+    let walls = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: rgb(0x453b42), to: rgb(0x0b090a), vertical: true })
+        radius: size * ICON_CORNER
+        border_w: size * 0.006
+        border: .Some(rgb(0x54474e))
+    })
+    v.stack("icon", ui.Box { h: .Fixed { pt: size }, style: walls }) { mut v =>
+        let place = v.style(ui.Style { pad: ui.Insets { left: size * 0.09, top: size * 0.055, right: size * 0.09, bottom: size * 0.145 } })
+        v.col("place", ui.Box { h: .Fill, style: place }) { mut v =>
+            let dish = v.style(ui.Style {
+                gradient: .Some(ui.Gradient { from: rgb(0x120e10), to: p.dish_low, vertical: true })
+                radius: size * 0.17
+                border_w: size * 0.005
+                border: .Some(p.edge)
+            })
+            v.rect("dish", ui.Box { h: .Fill, style: dish })
+        }
+        let tall = size * ICON_MARK_H
+        let over = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: size * 0.075, right: 0.0, bottom: 0.0 } })
+        v.col("over", ui.Box { align: .Center, style: over }) { mut v =>
+            v.image("mark", ui.Size { w: tall * bloodclack.paint.MARK_W / bloodclack.paint.MARK_H, h: tall }, m.art.icon)
+        }
     }
 }

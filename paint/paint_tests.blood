@@ -58,6 +58,19 @@ test "wet blood is redder than dry blood, and shines" {
     assert top[1] < 100
 }
 
+test "a socket goes through the liquid to the ground and nowhere else" {
+    let socket = Socket { x: 30.0, y: 30.0, arm: 10.0, half: 3.0 }
+    let whole = paint_liquid([bead(30.0, 30.0, 22.0)], 60.0, 60.0, 2.0, Blood {})
+    let pressed = paint_pressed([bead(30.0, 30.0, 22.0)], .Some(socket), 60.0, 60.0, 2.0, Blood {})
+    // Along an arm, then between two arms.
+    for (x, y) in [(60u64, 60u64), (76, 60), (60, 44)] {
+        assert alpha_at(whole, x, y) == 255
+        assert alpha_at(pressed, x, y) < 255
+    }
+    assert alpha_at(pressed, 76, 76) == 255
+    assert alpha_at(pressed, 90, 60) == 255
+}
+
 test "near shapes melt together and far ones do not" {
     assert melt(at(1.0), at(1.0)).d < 1.0
     assert melt(at(1.0), at(50.0)).d == 1.0

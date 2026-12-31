@@ -424,6 +424,37 @@ uint32_t bc_mac_key_name(uint32_t shortcut, uint8_t *out, size_t room) {
 
 // ---- Menu bar
 
+// The app's mark in one colour: a drop with a switch stem's cross in it. Only its outline is left
+// when the sound is off.
+static NSImage *mark_image(bool on) {
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(18, 18) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        const CGFloat line = on ? 0 : 1.3, radius = 5.7 - line / 2, tip = 17.2 - line;
+        const NSPoint middle = NSMakePoint(9, 6.6);
+        // The sides leave the round part where they touch it.
+        const CGFloat lean = asin(radius / (tip - middle.y)) * 180 / M_PI;
+        NSBezierPath *drop = [NSBezierPath bezierPath];
+        [drop moveToPoint:NSMakePoint(middle.x, tip)];
+        [drop appendBezierPathWithArcWithCenter:middle radius:radius startAngle:lean endAngle:180 - lean clockwise:YES];
+        [drop closePath];
+        NSBezierPath *cross = [NSBezierPath bezierPathWithRect:NSMakeRect(middle.x - 3, middle.y - 0.9, 6, 1.8)];
+        [cross appendBezierPathWithRect:NSMakeRect(middle.x - 0.9, middle.y - 3, 1.8, 6)];
+        [NSColor.blackColor set];
+        if (!on) {
+            drop.lineWidth = line;
+            drop.lineJoinStyle = NSLineJoinStyleRound;
+            [drop stroke];
+            [cross fill];
+            return YES;
+        }
+        [drop fill];
+        NSGraphicsContext.currentContext.compositingOperation = NSCompositingOperationClear;
+        [cross fill];
+        return YES;
+    }];
+    image.template = YES;
+    return image;
+}
+
 @interface BloodclackMenu : NSObject
 @property(strong) NSStatusItem *item;
 @property(strong) NSMenuItem *toggle;
@@ -468,8 +499,8 @@ uint32_t bc_mac_key_name(uint32_t shortcut, uint8_t *out, size_t room) {
 }
 - (void)showOn:(BOOL)on {
     self.toggle.state = on ? NSControlStateValueOn : NSControlStateValueOff;
-    NSImage *image = [NSImage imageWithSystemSymbolName:on ? @"drop.fill" : @"drop" accessibilityDescription:on ? @"Bloodclack, sound on" : @"Bloodclack, sound off"];
-    image.template = YES;
+    NSImage *image = mark_image(on);
+    image.accessibilityDescription = on ? @"Bloodclack, sound on" : @"Bloodclack, sound off";
     self.item.button.image = image;
 }
 @end

@@ -14,7 +14,7 @@ priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
     v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, style: side }) { mut v =>
         let head = v.style(ui.Style { pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 14.0 } })
         v.row("head", ui.Box { align: .Center, gap: 6.0, style: head }) { mut v =>
-            v.image("logo", ui.Size { w: LOGO_W, h: LOGO_H }, m.art.drop)
+            v.image("logo", ui.Size { w: LOGO_W, h: LOGO_H }, m.art.logo)
             let title = v.style(ink(k.text, 20.0, ui.FACE_BOLD))
             v.text("title", "Bloodclack", title)
         }

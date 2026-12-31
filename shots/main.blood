@@ -14,8 +14,8 @@ priv struct Shot {
 priv const TURNS: u64 = 40
 /// Drawn at two pixels a point, so the file is 1024 pixels wide.
 priv const ICON: f32 = 512.0
-/// Thock rings the longest, so its blood runs furthest down the key.
-priv const ICON_SWITCH: u64 = 1
+/// Sharp at twice the points that the mark covers on the icon.
+priv const MARK_SCALE: f32 = 6.0
 
 pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
     provide { std.sys.Host, ui.WindowHost } {
@@ -30,9 +30,7 @@ pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
             let bank = bloodclack.library.read_pack(args[0], source.file)?
             characters.push(bloodclack.app.character_of(bank, bloodclack.engine.Shape {}))
         }
-        let sitter = base(bloodclack.app.Settings { switch: ICON_SWITCH })
-        sitter.character = characters[ICON_SWITCH].clone()
-        let icon = photograph(move sitter, ICON, ICON, std.path.join(args[1], "icon.png")) { m, mut v => bloodclack.app.draw_icon(m, mut v, ICON) }
+        let icon = photograph(base(bloodclack.app.Settings {}), ICON, ICON, std.path.join(args[1], "icon.png")) { m, mut v => bloodclack.app.draw_icon(m, mut v, ICON) }
         if !icon {
             std.sys.Stdio.eprintln("icon: not drawn")
             return 1
@@ -103,6 +101,7 @@ priv fn photograph(move model: bloodclack.app.Model, w: f32, h: f32, path: str, 
         let _ = runner.with_window(ui.app.MAIN) { mut win =>
             painted = state.refresh_art(mut win)
             painted = state.refresh_panel_art(mut win) || painted
+            state.refresh_icon_art(mut win, MARK_SCALE)
         }
         if painted {
             runner.invalidate_others(std.u64.MAX)

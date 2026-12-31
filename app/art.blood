@@ -7,7 +7,9 @@ pub struct Art {
     pub wave: ui.ImageId = ui.ImageId.none()
     pub stain: ui.ImageId = ui.ImageId.none()
     pub splash: ui.ImageId = ui.ImageId.none()
-    pub drop: ui.ImageId = ui.ImageId.none()
+    pub logo: ui.ImageId = ui.ImageId.none()
+    /// The logo again, large enough for the app icon. Only `draw_icon` needs it.
+    pub icon: ui.ImageId = ui.ImageId.none()
     /// One stain for each switch, as recorded.
     pub portraits: Vec<ui.ImageId> = []
     priv sized: Option<Sized> = .None
@@ -50,10 +52,8 @@ priv const MOOD_STEPS: f32 = 12.0
 /// Enough for a sharp key on a Retina screen in a large window.
 priv const KEY_SCALE: f32 = 3.0
 priv const SCALE: f32 = 2.0
-/// Sharp enough for the app icon too.
-priv const LOGO_SCALE: f32 = 10.0
 pub const LOGO_W: f32 = 26.0
-pub const LOGO_H: f32 = 34.0
+pub const LOGO_H: f32 = LOGO_W * bloodclack.paint.MARK_H / bloodclack.paint.MARK_W
 
 priv fn Mood.of(m: Model) -> Mood {
     Mood { heat: (m.character.heat * MOOD_STEPS + 0.5).to_u64(), weight: (m.character.weight * MOOD_STEPS + 0.5).to_u64(), on: m.settings.on }
@@ -71,8 +71,8 @@ pub fn Model.refresh_art(mut m: Model, mut win: ui.Window) -> bool needs { ui.Wi
     let new_mood = m.art.mood != .Some(mood)
     let new_sound = m.art.wave_number != m.wave_number
     let blood = mood.blood()
-    if m.art.drop.is_none() {
-        m.art.drop = store(mut win, m.art.drop, bloodclack.paint.single_drop(LOGO_W, LOGO_H).view_of(), LOGO_W, LOGO_H, LOGO_SCALE, bloodclack.paint.Blood {})
+    if m.art.logo.is_none() {
+        m.art.logo = paint_logo(mut win, KEY_SCALE * LOGO_W / bloodclack.paint.MARK_W)
     }
     if m.art.portraits.len() != m.characters.len() {
         m.art.portraits = paint_portraits(mut win, m.characters.view_of())
@@ -110,6 +110,18 @@ pub fn Model.refresh_panel_art(mut m: Model, mut win: ui.Window) -> bool needs {
         m.panel_art.mood = .Some(mood)
     }
     new_portraits || new_mood
+}
+
+/// Paints the picture for `draw_icon`, `scale` pixels for each point of the mark.
+pub fn Model.refresh_icon_art(mut m: Model, mut win: ui.Window, scale: f32) needs { ui.WindowHost } {
+    if m.art.icon.is_none() {
+        m.art.icon = paint_logo(mut win, scale)
+    }
+}
+
+priv fn paint_logo(mut win: ui.Window, scale: f32) -> ui.ImageId needs { ui.WindowHost } {
+    let p = bloodclack.paint.paint_mark(scale, bloodclack.paint.Blood { heat: 0.75 })
+    win.upload_image(p.rgba.view_of(), p.w, p.h)
 }
 
 priv fn paint_portraits(mut win: ui.Window, characters: [bloodclack.paint.Character]) -> Vec<ui.ImageId> needs { ui.WindowHost } {
