@@ -22,10 +22,28 @@ priv const WAVE_MARGIN: f32 = 14.0
 priv const WAVE_GAP: f32 = KEY_W * 0.5 + WELL + 8.0
 priv const GLOW_DISCS: u64 = 72
 priv const GLOW_R: f32 = 300.0
-/// The key lands at once, because it follows a finger; only the light takes time to fade.
-priv const LIGHT: motion.Token = motion.Token { enter: motion.INSTANT.enter, exit: motion.SETTLE.enter }
-/// Drops fly out while the key is down and are gone before they could fall back.
-priv const FLIGHT: motion.Token = motion.Token { enter: motion.SNAP.enter, exit: motion.CAMERA.enter }
+/// The key lands at once, because it follows a finger. Everything else takes one beat.
+priv const BEAT: motion.Token = motion.Token { enter: motion.SNAP.enter, exit: motion.SNAP.enter }
+/// The count of beats starts again here, so that it stays small enough to be exact.
+priv const MOST_BEATS: u64 = 4096
+
+/// What the last press set in motion.
+@derive(Copy)
+priv struct Burst {
+    /// From 0 at the press to 1 when all is still again.
+    age: f32
+    /// How bright it is now.
+    light: f32
+    pattern: u64
+}
+
+/// The beat chases the number of presses, so each press starts a new burst even while the last
+/// one still flies.
+priv fn burst(mut v: ui.View<Msg>, m: Model) -> Burst {
+    let beat = v.spring("beat${m.presses / MOST_BEATS}", (m.presses % MOST_BEATS).to_f32(), BEAT)
+    let age = beat - std.f32.floor(beat)
+    Burst { age, light: std.f32.min(8.0 * age, 1.0) * std.f32.sqrt(1.0 - age), pattern: std.f32.floor(beat).to_u64() % SPLASHES }
+}
 
 /// The black plastic under the blood. The top is darker above than below, as a hollow is when
 /// lit from above.
@@ -45,8 +63,7 @@ priv fn stage(mut v: ui.View<Msg>, m: Model, w: f32, h: f32) {
     let k = look()
     let zoom = stage_zoom(h)
     let on = m.settings.on
-    let light = v.spring("light", if m.key_down { 1.0 } else { 0.0 }, LIGHT)
-    let flight = v.spring("flight", if m.key_down { 1.0 } else { 0.0 }, FLIGHT)
+    let burst = burst(mut v, m)
     let floor = v.style(ui.Style {
         gradient: .Some(ui.Gradient { from: k.card, to: k.bg, vertical: true })
         radius: RADIUS
@@ -57,13 +74,13 @@ priv fn stage(mut v: ui.View<Msg>, m: Model, w: f32, h: f32) {
     v.stack("stage", ui.Box { h: .Fixed { pt: h }, style: floor }) { mut v =>
         v.canvas("sound", ui.Size { w, h }) { mut c, _t =>
             if on {
-                glow(mut c, w * 0.5, h * MIDDLE, GLOW_R * zoom, 0.6 + 0.4 * light)
+                glow(mut c, w * 0.5, h * MIDDLE, GLOW_R * zoom, 0.6 + 0.4 * burst.light)
             }
         }
         if on {
-            splash(mut v, m.art.splash, w * 0.5, h * MIDDLE, zoom, flight, light)
+            splash(mut v, m.art.splashes[burst.pattern], w * 0.5, h * MIDDLE, zoom, burst)
         }
-        pulse(mut v, m, w, h, zoom, light)
+        pulse(mut v, m, w, h, zoom, burst.light)
         v.image("curtain", ui.Size { w, h: bloodclack.paint.CURTAIN_H }, m.art.curtain)
         v.col("middle", ui.Box { h: .Fill, align: .Center }) { mut v =>
             v.spacer("above", .Fixed { pt: 1.0 }, .Fixed { pt: h * MIDDLE - (KEY_H * 0.5 + WELL) * zoom })
@@ -144,12 +161,12 @@ priv fn disc(mut c: ui.canvas.Ctx, x: f32, y: f32, r: f32, color: ui.Color) {
 }
 
 /// Drops thrown from under the key. They fly outwards as the picture grows.
-priv fn splash(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f32, flight: f32, light: f32) {
+priv fn splash(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f32, burst: Burst) {
     let size = bloodclack.paint.SPLASH_SIZE * zoom
     let place = v.style(ui.Style { pad: ui.Insets { left: x - size * 0.5, top: y - size * 0.5, right: 0.0, bottom: 0.0 } })
     v.col("splash", ui.Box { style: place }) { mut v =>
         v.decorative()
-        let flying = v.style(ui.Style { scale: 0.7 + 0.3 * flight, opacity: audio.clamp_f32(light, 0.0, 1.0) })
+        let flying = v.style(ui.Style { scale: 0.66 + 0.46 * burst.age, opacity: audio.clamp_f32(burst.light, 0.0, 1.0) })
         v.image_styled("drops", ui.Size { w: size, h: size }, drops, flying)
     }
 }

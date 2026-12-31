@@ -141,7 +141,7 @@ priv fn toggle_panel(mut m: Model) needs { bloodclack.bridge.Mac } {
 
 priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridge.Mac } {
     let news = bloodclack.bridge.Mac.take_news()
-    m.key_down = news & bloodclack.bridge.KEY_IS_DOWN != 0
+    m.move_key(news & bloodclack.bridge.KEY_IS_DOWN != 0)
     if news & bloodclack.bridge.COMMAND_TOGGLE != 0 {
         m.apply(.Toggle)
     }

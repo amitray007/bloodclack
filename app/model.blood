@@ -47,6 +47,8 @@ pub struct Model {
     /// Changes with every new pair of waves, so the art knows when to repaint.
     pub wave_number: u64 = 0
     pub key_down: bool = false
+    /// Counts the presses, so that each one can start its own splash.
+    pub presses: u64 = 0
     pub hears_keys: bool = false
     pub window_open: bool = true
     pub recording: bool = false
@@ -61,6 +63,13 @@ pub struct Model {
     pub panel: Panel = Panel {}
     pub art: Art = Art {}
     pub panel_art: PanelArt = PanelArt {}
+}
+
+pub fn Model.move_key(mut m: Model, down: bool) {
+    if down && !m.key_down {
+        m.presses += 1
+    }
+    m.key_down = down
 }
 
 /// The menu bar panel. Its window is made when it first opens, and then only hides.
@@ -103,8 +112,8 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
             m.refusal = .None
         }
         Msg.Reset => m.settings = m.settings.as_recorded()
-        Msg.Preview => m.key_down = true
-        Msg.PreviewUp => m.key_down = false
+        Msg.Preview => m.move_key(true)
+        Msg.PreviewUp => m.move_key(false)
         Msg.ShowWindow => {
             m.window_open = true
             m.panel.open = false

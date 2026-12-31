@@ -64,10 +64,10 @@ pub const SPLASH_SIZE: f32 = 332.0
 priv const MOST_DROPS: f32 = 4.0
 
 /// Drops thrown out from under the key, as many each way as the sound is loud there. Their thin
-/// tails point back at the key.
-pub fn splash_blood(c: Character) -> Vec<Flow> {
+/// tails point back at the key. Each `pattern` throws them another way.
+pub fn splash_blood(c: Character, pattern: u64) -> Vec<Flow> {
     let flows: Vec<Flow> = []
-    let rng: u64 = 0x5EA7
+    let rng: u64 = 0x5EA7 + 0x9E37 * pattern
     half_splash(mut flows, c.press.view_of(), c.strength, -1.0, mut rng)
     half_splash(mut flows, c.release.view_of(), c.strength, 1.0, mut rng)
     flows

@@ -6,7 +6,8 @@ pub struct Art {
     pub curtain: ui.ImageId = ui.ImageId.none()
     pub wave: ui.ImageId = ui.ImageId.none()
     pub stain: ui.ImageId = ui.ImageId.none()
-    pub splash: ui.ImageId = ui.ImageId.none()
+    /// Presses take these in turn, so that no two in a row look the same.
+    pub splashes: [ui.ImageId; 2] = [ui.ImageId.none(), ui.ImageId.none()]
     pub logo: ui.ImageId = ui.ImageId.none()
     /// The logo again, large enough for the app icon. Only `draw_icon` needs it.
     pub icon: ui.ImageId = ui.ImageId.none()
@@ -52,6 +53,7 @@ priv const MOOD_STEPS: f32 = 12.0
 /// Enough for a sharp key on a Retina screen in a large window.
 priv const KEY_SCALE: f32 = 3.0
 priv const SCALE: f32 = 2.0
+pub const SPLASHES: u64 = 2
 pub const LOGO_W: f32 = 26.0
 pub const LOGO_H: f32 = LOGO_W * bloodclack.paint.MARK_H / bloodclack.paint.MARK_W
 
@@ -85,7 +87,9 @@ pub fn Model.refresh_art(mut m: Model, mut win: ui.Window) -> bool needs { ui.Wi
     }
     if new_mood || new_sound {
         m.art.stain = paint_stain(mut win, m.art.stain, m.character, SCALE, blood)
-        m.art.splash = store(mut win, m.art.splash, bloodclack.paint.splash_blood(m.character).view_of(), bloodclack.paint.SPLASH_SIZE, bloodclack.paint.SPLASH_SIZE, SCALE, blood)
+        for i in 0..SPLASHES {
+            m.art.splashes[i] = store(mut win, m.art.splashes[i], bloodclack.paint.splash_blood(m.character, i).view_of(), bloodclack.paint.SPLASH_SIZE, bloodclack.paint.SPLASH_SIZE, SCALE, blood)
+        }
     }
     if new_mood || new_sound || new_size {
         let flows = bloodclack.paint.wave_blood(m.down_wave.view_of(), m.up_wave.view_of(), sized.w, WAVE_H * sized.zoom, WAVE_GAP * sized.zoom, WAVE_MARGIN)

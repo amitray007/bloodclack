@@ -44,6 +44,15 @@ test "listening for a shortcut ends with a second click or a closed window" {
     assert !m.recording
 }
 
+test "a held key is one press, however often it is reported" {
+    let m = Model { settings: Settings {}, switches: bloodclack.library.sources() }
+    for down in [true, true, false, false, true] {
+        m.move_key(down)
+    }
+    assert m.presses == 2
+    assert m.key_down
+}
+
 test "reset keeps everything but the shape" {
     let m = Model { settings: Settings { switch: 1, tone: 0.5, soft_plastic: true, pitch: 2.0, volume: 0.8, width: 0.1, mouse: true, shortcut: 0x1801 }, switches: bloodclack.library.sources() }
     m.apply(.Reset)

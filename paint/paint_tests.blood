@@ -100,13 +100,13 @@ test "each tone shapes its own part of the stain" {
 test "the loudest stain and splash stay inside their pictures" {
     let all: Vec<f32> = Vec.filled(9, 1.0)
     let c = Character { heat: 0.0, weight: 1.0, press: all.clone(), release: all.clone() }
-    for (flows, size) in [(stain_blood(c), STAIN_SIZE), (splash_blood(c), SPLASH_SIZE)] {
+    for (flows, size) in [(stain_blood(c), STAIN_SIZE), (splash_blood(c, 0), SPLASH_SIZE), (splash_blood(c, 1), SPLASH_SIZE)] {
         for f in flows {
             assert std.f32.min(f.x1, f.y1) - f.r1 > 0.0
             assert std.f32.max(f.x1, f.y1) + f.r1 < size
         }
     }
-    assert splash_blood(Character {}).is_empty()
+    assert splash_blood(Character {}, 0).is_empty()
 }
 
 test "runs stay short under the headline and the buttons at any width" {
