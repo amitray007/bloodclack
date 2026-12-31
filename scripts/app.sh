@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds dist/Bloodclack.app. Needs ffmpeg, Xcode's command line tools and the pinned compiler.
+# Builds dist/Bloodclack.app and installs it as /Applications/Bloodclack.app. Needs ffmpeg, Xcode's command line tools and the pinned compiler.
 set -eu
 cd "$(dirname "$0")/.."
 # Built aside and swapped in at the end, so a running copy keeps its files until then.
 app=build/next/Bloodclack.app
 out=dist/Bloodclack.app
+installed=/Applications/Bloodclack.app
 input=build/recordings
 
 mkdir -p "$input"
@@ -25,4 +26,7 @@ codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
 mkdir -p dist
 rm -rf "$out"
 mv "$app" "$out"
-echo "Open $out"
+ditto "$out" "$installed.next"
+rm -rf "$installed"
+mv "$installed.next" "$installed"
+echo "Built $out and installed $installed"

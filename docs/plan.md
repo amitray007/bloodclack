@@ -66,6 +66,7 @@ Black plastic and wet blood. Blood is the only accent, and it marks what is live
 - **Blood type:** L, T or C for a linear, tactile or clicky switch, and O when the author names none. The sign is + when the measured middle of the sound is above 1,500 Hz.
 - **Sidebar:** the switches, each with its stain as recorded, its type, its real stem colour and what the author says was recorded.
 - **Dials and tubes:** a dial's channel fills with blood from the recording's own value to the hand. Volume and stereo width are glass tubes.
+- **Menu bar panel:** a click on the drop opens it, a click elsewhere closes it, and a right click gives the plain menu. It holds the everyday controls; the dials stay in the window.
 - **Sound off:** the blood dries.
 - **Motion:** the key moves at once, because it follows a finger. Drops fly out from under it and the strands swell, then both settle.
 

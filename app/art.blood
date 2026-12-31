@@ -15,6 +15,22 @@ pub struct Art {
     priv wave_number: u64 = 0
 }
 
+/// The panel's own pictures, because each window has its own image store.
+pub struct PanelArt {
+    pub curtain: ui.ImageId = ui.ImageId.none()
+    pub portraits: Vec<ui.ImageId> = []
+    priv mood: Option<Mood> = .None
+}
+
+pub fn PanelArt.portrait(a: PanelArt, i: u64) -> ui.ImageId {
+    portrait_of(a.portraits.view_of(), i)
+}
+
+/// Nothing until the pictures are painted.
+priv fn portrait_of(portraits: [ui.ImageId], i: u64) -> ui.ImageId {
+    if i < portraits.len() { portraits[i] } else { ui.ImageId.none() }
+}
+
 /// What the pictures were painted for.
 @derive(Copy, Eq)
 priv struct Sized {
@@ -59,7 +75,7 @@ pub fn Model.refresh_art(mut m: Model, mut win: ui.Window) -> bool needs { ui.Wi
         m.art.drop = store(mut win, m.art.drop, bloodclack.paint.single_drop(LOGO_W, LOGO_H).view_of(), LOGO_W, LOGO_H, LOGO_SCALE, bloodclack.paint.Blood {})
     }
     if m.art.portraits.len() != m.characters.len() {
-        m.art.portraits = [paint_stain(mut win, ui.ImageId.none(), c, 1.0, bloodclack.paint.Blood { heat: c.heat }) for c in m.characters]
+        m.art.portraits = paint_portraits(mut win, m.characters.view_of())
     }
     if new_mood {
         m.art.key = store(mut win, m.art.key, bloodclack.paint.key_blood(m.character.weight).view_of(), bloodclack.paint.KEY_ART_W, bloodclack.paint.KEY_ART_H, KEY_SCALE, blood)
@@ -79,6 +95,25 @@ pub fn Model.refresh_art(mut m: Model, mut win: ui.Window) -> bool needs { ui.Wi
     m.art.mood = .Some(mood)
     m.art.wave_number = m.wave_number
     new_size || new_mood || new_sound
+}
+
+/// Paints the panel's pictures. Returns true when something changed.
+pub fn Model.refresh_panel_art(mut m: Model, mut win: ui.Window) -> bool needs { ui.WindowHost } {
+    let mood = Mood.of(m)
+    let new_portraits = m.panel_art.portraits.len() != m.characters.len()
+    let new_mood = m.panel_art.mood != .Some(mood)
+    if new_portraits {
+        m.panel_art.portraits = paint_portraits(mut win, m.characters.view_of())
+    }
+    if new_mood {
+        m.panel_art.curtain = store(mut win, m.panel_art.curtain, bloodclack.paint.curtain_blood(PANEL_W).view_of(), PANEL_W, PANEL_CURTAIN_H, SCALE, mood.blood())
+        m.panel_art.mood = .Some(mood)
+    }
+    new_portraits || new_mood
+}
+
+priv fn paint_portraits(mut win: ui.Window, characters: [bloodclack.paint.Character]) -> Vec<ui.ImageId> needs { ui.WindowHost } {
+    [paint_stain(mut win, ui.ImageId.none(), c, 1.0, bloodclack.paint.Blood { heat: c.heat }) for c in characters]
 }
 
 priv fn paint_stain(mut win: ui.Window, old: ui.ImageId, c: bloodclack.paint.Character, scale: f32, blood: bloodclack.paint.Blood) -> ui.ImageId needs { ui.WindowHost } {

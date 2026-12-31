@@ -17,7 +17,7 @@
 
 enum { TRAVELS = 2, SLOTS = 16, MAX_FRAMES = 13000, VOICES = 24, QUEUE = 256 };
 enum { DOWN = 0, UP = 1 };
-enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8, SHORTCUT_PICKED = 16, SHORTCUT_KEPT = 32 };
+enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8, SHORTCUT_PICKED = 16, SHORTCUT_KEPT = 32, PANEL_CLICKED = 64, PANEL_LEFT = 128 };
 static const double kSampleRate = 48000.0;
 static const UInt32 kBufferFrames = 128;
 static const double kIdleSeconds = 20.0;
@@ -427,6 +427,7 @@ uint32_t bc_mac_key_name(uint32_t shortcut, uint8_t *out, size_t room) {
 @interface BloodclackMenu : NSObject
 @property(strong) NSStatusItem *item;
 @property(strong) NSMenuItem *toggle;
+@property(strong) NSMenu *menu;
 @end
 
 @implementation BloodclackMenu
@@ -438,8 +439,23 @@ uint32_t bc_mac_key_name(uint32_t shortcut, uint8_t *out, size_t room) {
     [self add:@"Show Bloodclack" to:menu command:COMMAND_SHOW];
     [menu addItem:NSMenuItem.separatorItem];
     [self add:@"Quit Bloodclack" to:menu command:COMMAND_QUIT];
-    self.item.menu = menu;
+    self.menu = menu;
+    self.item.button.target = self;
+    self.item.button.action = @selector(click:);
+    [self.item.button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown];
     return self;
+}
+// A click opens the panel; a right click or Control-click opens the plain menu.
+- (void)click:(id)sender {
+    NSEvent *event = NSApp.currentEvent;
+    bool wants_menu = event.type == NSEventTypeRightMouseDown || (event.type == NSEventTypeLeftMouseDown && event.modifierFlags & NSEventModifierFlagControl);
+    if (!wants_menu) {
+        tell(PANEL_CLICKED);
+        return;
+    }
+    self.item.menu = self.menu;
+    [self.item.button performClick:nil];
+    self.item.menu = nil;
 }
 - (NSMenuItem *)add:(NSString *)title to:(NSMenu *)menu command:(NSInteger)command {
     NSMenuItem *entry = [menu addItemWithTitle:title action:@selector(send:) keyEquivalent:@""];
@@ -464,6 +480,49 @@ static BloodclackMenu *g_menu;
 void bc_mac_show_menu(bool on) {
     if (!g_menu) g_menu = [BloodclackMenu new];
     [g_menu showOn:on];
+}
+
+// Writes the lower left corner of a panel of `w` by `h` points that hangs under the drop, with
+// `margin` clear points around it.
+void bc_mac_panel_place(float w, float h, float margin, float *out, size_t count) {
+    NSWindow *item = g_menu.item.button.window;
+    if (count < 2 || !item) return;
+    NSRect screen = (item.screen ?: NSScreen.mainScreen).visibleFrame;
+    CGFloat x = NSMidX(item.frame) - w / 2;
+    x = fmax(NSMinX(screen) + 8, fmin(x, NSMaxX(screen) - w - 8));
+    out[0] = (float)(x - margin);
+    out[1] = (float)(NSMinY(item.frame) - 6 - h - margin);
+}
+
+static id g_outside, g_inside;
+
+void bc_mac_watch_outside_panel(bool on) {
+    if (g_outside) [NSEvent removeMonitor:g_outside];
+    if (g_inside) [NSEvent removeMonitor:g_inside];
+    g_outside = g_inside = nil;
+    if (!on) return;
+    NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown;
+    g_outside = [NSEvent addGlobalMonitorForEventsMatchingMask:clicks handler:^(NSEvent *event) { tell(PANEL_LEFT); }];
+    // The drop closes the panel itself, and the panel is the app's only NSPanel.
+    g_inside = [NSEvent addLocalMonitorForEventsMatchingMask:clicks handler:^NSEvent *(NSEvent *event) {
+        bool stays = event.window == g_menu.item.button.window || [event.window isKindOfClass:NSPanel.class];
+        if (!stays) tell(PANEL_LEFT);
+        return event;
+    }];
+}
+
+// ---- Clipboard
+
+void bc_mac_copy_text(const uint8_t *text, size_t length) {
+    NSString *string = [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
+    if (!string) return;
+    [NSPasteboard.generalPasteboard clearContents];
+    [NSPasteboard.generalPasteboard setString:string forType:NSPasteboardTypeString];
+}
+
+// Writes the clipboard's text and returns its length, or 0 when there is none or it does not fit.
+uint32_t bc_mac_copied_text(uint8_t *out, size_t room) {
+    return copy_text([NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String, out, room);
 }
 
 // ---- Start

@@ -29,27 +29,36 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
         }
         model.shortcut_name = name_of(model.settings.shortcut)
 
-        let runner = ui.app.Runner.open<ui.app.Main, Msg>()
+        let runner = ui.app.Runner.open<Pane, Msg>()
         defer runner.close()
         runner.set_quit_policy(.Explicit)
         let menu_shows: Option<bool> = .None
         while runner.next(
             mut model,
-            |m: Model, mut sh: ui.app.Shell<ui.app.Main, Msg>| {
-                sh.window_with(ui.app.MAIN, "Bloodclack", window(m.window_open))
+            |m: Model, mut sh: ui.app.Shell<Pane, Msg>| {
+                sh.window_with(Pane.Window, "Bloodclack", window(m.window_open))
                 sh.on_close(.CloseWindow)
                 sh.on_change { info => Msg.Resized(info.w, info.h) }
+                if m.panel.made {
+                    sh.window_with(Pane.Panel, "Bloodclack panel", panel_window(m.panel))
+                }
                 sh.on_quit(.Quit)
                 sh.fd(bloodclack.bridge.Mac.news_fd(), .News)
                 if !m.hears_keys {
                     sh.every("access", std.time.millis(1000), .CheckAccess)
                 }
             },
-            |_id: ui.app.Main, m: Model, mut v: ui.View<Msg>| draw(m, mut v),
+            |pane: Pane, m: Model, mut v: ui.View<Msg>| {
+                match pane {
+                    Pane.Window => draw(m, mut v)
+                    Pane.Panel => draw_panel(m, mut v)
+                }
+            },
             |mut m: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>| {
                 let before = m.settings
                 let was_open = m.window_open
                 let was_recording = m.recording
+                let panel_was_open = m.panel.open
                 m.apply(msg)
                 match msg {
                     Msg.Preview => {
@@ -60,6 +69,10 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
                     Msg.AskAccess => bloodclack.bridge.Mac.ask_key_access()
                     Msg.CheckAccess => m.hears_keys = bloodclack.bridge.Mac.listen()
                     Msg.News => take_news(mut m, mut cmds)
+                    Msg.CopyShare => bloodclack.bridge.Mac.copy_text(std.bytes.of_str(share_text(m.settings, m.switches.view_of())).view_of())
+                    Msg.PasteShare => m.take_share(copied_text() ?? "")
+                    // The window may be open behind other apps.
+                    Msg.ShowWindow => bloodclack.bridge.Mac.set_window_open(true)
                     Msg.Save => write_settings(folder, m.settings, files.view_of())
                     Msg.Quit => {
                         write_settings(folder, m.settings, files.view_of())
@@ -80,13 +93,19 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
                         let _ = bloodclack.bridge.Mac.use_shortcut(m.settings.shortcut)
                     }
                 }
+                if m.panel.open != panel_was_open {
+                    bloodclack.bridge.Mac.watch_outside_panel(m.panel.open)
+                }
                 if m.window_open != was_open {
                     bloodclack.bridge.Mac.set_window_open(m.window_open)
                 }
             },
         ) {
             let painted = false
-            let _ = runner.with_window(ui.app.MAIN) { mut win => painted = model.refresh_art(mut win) }
+            let _ = runner.with_window(Pane.Window) { mut win => painted = model.refresh_art(mut win) }
+            if model.panel.open {
+                let _ = runner.with_window(Pane.Panel) { mut win => painted = model.refresh_panel_art(mut win) || painted }
+            }
             if painted {
                 runner.invalidate_others(std.u64.MAX)
             }
@@ -104,6 +123,22 @@ priv fn window(visible: bool) -> ui.app.WindowSpec {
     ui.app.WindowSpec { kind: .Standard { initial_size: size, min: .Some(size), close: .Ask, visible } }
 }
 
+/// A borderless window that floats over all apps and leaves the user's app active.
+priv fn panel_window(p: Panel) -> ui.app.WindowSpec {
+    let size = ui.Size { w: PANEL_W + 2.0 * PANEL_MARGIN, h: PANEL_H + 2.0 * PANEL_MARGIN }
+    ui.app.WindowSpec { kind: .OverlayHud { size, origin: .Some(ui.app.Point.new(p.x, p.y)), visible: p.open } }
+}
+
+priv fn toggle_panel(mut m: Model) needs { bloodclack.bridge.Mac } {
+    if m.panel.open {
+        m.panel.open = false
+        return
+    }
+    let place: [f32; 2] = [0.0, 0.0]
+    bloodclack.bridge.Mac.panel_place(PANEL_W, PANEL_H, PANEL_MARGIN, mut place)
+    m.open_panel(place[0], place[1])
+}
+
 priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridge.Mac } {
     let news = bloodclack.bridge.Mac.take_news()
     m.key_down = news & bloodclack.bridge.KEY_IS_DOWN != 0
@@ -111,10 +146,16 @@ priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridg
         m.apply(.Toggle)
     }
     if news & bloodclack.bridge.COMMAND_SHOW != 0 {
-        m.window_open = true
+        cmds.send(.ShowWindow)
+    }
+    if news & bloodclack.bridge.PANEL_CLICKED != 0 {
+        toggle_panel(mut m)
+    }
+    if news & bloodclack.bridge.PANEL_LEFT != 0 {
+        m.panel.open = false
     }
     if news & bloodclack.bridge.COMMAND_QUIT != 0 {
-        cmds.push(.Quit)
+        cmds.send(.Quit)
     }
     if news & bloodclack.bridge.SHORTCUT_KEPT != 0 {
         m.recording = false
@@ -166,6 +207,13 @@ priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodcl
 priv fn send_output(s: Settings) needs { bloodclack.bridge.Mac } {
     bloodclack.bridge.Mac.set_output(s.on, s.gain(), s.width)
     bloodclack.bridge.Mac.set_mouse(s.mouse)
+}
+
+/// The clipboard's text. It is read only when the user clicks Paste.
+priv fn copied_text() -> Option<str> needs { bloodclack.bridge.Mac } {
+    let room: Vec<u8> = Vec.filled(4096, 0)
+    let n = bloodclack.bridge.Mac.copied_text(mut room)
+    try { .Some(std.text.from_utf8_slice(room.slice(0, n.to_u64()).view_of())?) } catch { std.Malformed { .. } => .None }
 }
 
 priv fn resources() -> str needs { bloodclack.bridge.Mac } fails { std.Malformed } {

@@ -1,6 +1,13 @@
 /// The window: the switch list, the stage and the controls.
 namespace bloodclack.app
 
+/// The app's two windows.
+@derive(Copy, Eq)
+pub enum Pane {
+    Window
+    Panel
+}
+
 pub const WINDOW_W: f32 = 960.0
 pub const WINDOW_H: f32 = 640.0
 priv const PAD: f32 = 20.0
@@ -13,16 +20,19 @@ pub fn draw(m: Model, mut v: ui.View<Msg>) {
     let root = v.style(ui.Style { bg: .Some(look().bg) })
     let main_w = stage_width(m.window_w)
     let stage_h = stage_height(m.window_h)
-    v.row("root", ui.Box { h: .Fill, style: root }) { mut v =>
-        sidebar(mut v, m)
-        let pad = v.style(ui.Style { pad: ui.Insets.all(PAD) })
-        v.col("main", ui.Box { h: .Fill, gap: GAP, style: pad }) { mut v =>
-            stage(mut v, m, main_w, stage_h)
-            v.row("controls", ui.Box { h: .Fill, gap: GAP }) { mut v =>
-                shape_panel(mut v, m.settings, main_w - OUTPUT_W - GAP)
-                output_panel(mut v, m.settings)
+    v.stack("window", ui.Box { h: .Fill }) { mut v =>
+        v.row("root", ui.Box { h: .Fill, style: root }) { mut v =>
+            sidebar(mut v, m)
+            let pad = v.style(ui.Style { pad: ui.Insets.all(PAD) })
+            v.col("main", ui.Box { h: .Fill, gap: GAP, style: pad }) { mut v =>
+                stage(mut v, m, main_w, stage_h)
+                v.row("controls", ui.Box { h: .Fill, gap: GAP }) { mut v =>
+                    shape_panel(mut v, m.settings, main_w - OUTPUT_W - GAP)
+                    output_panel(mut v, m.settings)
+                }
             }
         }
+        share_sheet(mut v, m)
     }
 }
 
@@ -53,12 +63,12 @@ priv fn output_panel(mut v: ui.View<Msg>, s: Settings) {
     let card = v.style(panel(ui.Insets.all(16.0)))
     v.col("output", ui.Box { w: .Fixed { pt: OUTPUT_W }, h: .Fill, gap: 28.0, style: card }) { mut v =>
         v.row("top", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center }) { mut v => caption(mut v, "Output") }
-        level(mut v, "Volume", s.volume) { x => Msg.Volume(x) }
-        level(mut v, "Stereo width", s.width) { x => Msg.Width(x) }
+        level(mut v, "Volume", s.volume, OUTPUT_W - 34.0) { x => Msg.Volume(x) }
+        level(mut v, "Stereo width", s.width, OUTPUT_W - 34.0) { x => Msg.Width(x) }
     }
 }
 
-priv fn level(mut v: ui.View<Msg>, name: str, value: f32, send: |f32| -> Msg) {
+priv fn level(mut v: ui.View<Msg>, name: str, value: f32, w: f32, send: |f32| -> Msg) {
     let k = look()
     v.col(name, ui.Box { gap: 6.0 }) { mut v =>
         v.row("words", ui.Box { justify: .SpaceBetween }) { mut v =>
@@ -67,7 +77,7 @@ priv fn level(mut v: ui.View<Msg>, name: str, value: f32, send: |f32| -> Msg) {
             let number = v.style(ink(k.text, 13.0, ui.FACE_SEMIBOLD))
             v.text("value", "${whole(value * 100.0)}%", number)
         }
-        tube(mut v, name, value, OUTPUT_W - 34.0, send)
+        tube(mut v, name, value, w, send)
     }
 }
 

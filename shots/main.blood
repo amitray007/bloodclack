@@ -4,6 +4,7 @@ namespace bloodclack.shots
 
 priv struct Shot {
     name: str
+    pane: bloodclack.app.Pane = .Window
     model: bloodclack.app.Model
     w: f32 = bloodclack.app.WINDOW_W
     h: f32 = bloodclack.app.WINDOW_H
@@ -41,7 +42,12 @@ pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
             m.characters = characters.clone()
             let bank = bloodclack.library.read_pack(args[0], m.switches[m.settings.switch].file)?
             m.show_sound(bank, bloodclack.app.prepare(bank.downs.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of(), bloodclack.app.prepare(bank.ups.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of())
-            if !take(m, shot.w, shot.h, std.path.join(args[1], "${shot.name}.png")) {
+            let path = std.path.join(args[1], "${shot.name}.png")
+            let taken = match shot.pane {
+                bloodclack.app.Pane.Window => take(m, shot.w, shot.h, path)
+                bloodclack.app.Pane.Panel => take_panel(m, path)
+            }
+            if !taken {
                 std.sys.Stdio.eprintln("${shot.name}: not drawn")
                 return 1
             }
@@ -58,6 +64,9 @@ priv fn all_shots() -> Vec<Shot> {
         Shot { name: "off", model: base(bloodclack.app.Settings { on: false, switch: 3 }) }
         Shot { name: "no-access", model: bloodclack.app.Model { hears_keys: false, ..base(bloodclack.app.Settings { switch: 4 }) } }
         Shot { name: "recording", model: bloodclack.app.Model { recording: true, refusal: .Some(.TooPlain), hears_keys: false, ..base(bloodclack.app.Settings { mouse: true }) } }
+        Shot { name: "share", model: bloodclack.app.Model { share_open: true, paste_failed: true, ..base(bloodclack.app.Settings { switch: 1, soft_plastic: true, tone: -0.3, force: 0.8, pitch: -1.5 }) } }
+        Shot { name: "panel", pane: .Panel, model: base(bloodclack.app.Settings { switch: 1, mouse: true }) }
+        Shot { name: "panel-off", pane: .Panel, model: base(bloodclack.app.Settings { switch: 4, on: false }) }
         Shot { name: "large", model: base(bloodclack.app.Settings {}), w: 1320.0, h: 860.0 }
     ]
 }
@@ -73,6 +82,11 @@ priv fn take(m: bloodclack.app.Model, w: f32, h: f32, path: str) -> bool needs {
     photograph(model, w, h, path) { m, mut v => bloodclack.app.draw(m, mut v) }
 }
 
+priv fn take_panel(m: bloodclack.app.Model, path: str) -> bool needs { ui.WindowHost } {
+    let margin = 2.0 * bloodclack.app.PANEL_MARGIN
+    photograph(m.clone(), bloodclack.app.PANEL_W + margin, bloodclack.app.PANEL_H + margin, path) { m, mut v => bloodclack.app.draw_panel(m, mut v) }
+}
+
 priv fn photograph(move model: bloodclack.app.Model, w: f32, h: f32, path: str, draw: |bloodclack.app.Model, mut ui.View<bloodclack.app.Msg>| -> ()) -> bool needs { ui.WindowHost } {
     let runner = ui.app.Runner.open_headless<ui.app.Main, bloodclack.app.Msg>()
     defer runner.close()
@@ -86,7 +100,10 @@ priv fn photograph(move model: bloodclack.app.Model, w: f32, h: f32, path: str, 
             |mut m: bloodclack.app.Model, move msg: bloodclack.app.Msg, mut _cmds: ui.Cmds<bloodclack.app.Msg>| m.apply(msg),
         )
         let painted = false
-        let _ = runner.with_window(ui.app.MAIN) { mut win => painted = state.refresh_art(mut win) }
+        let _ = runner.with_window(ui.app.MAIN) { mut win =>
+            painted = state.refresh_art(mut win)
+            painted = state.refresh_panel_art(mut win) || painted
+        }
         if painted {
             runner.invalidate_others(std.u64.MAX)
         }

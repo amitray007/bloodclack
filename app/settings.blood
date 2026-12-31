@@ -32,6 +32,11 @@ pub fn Settings.is_shaped(s: Settings) -> bool {
     s.soft_plastic || s.tone != 0.0 || s.force != 0.5 || s.pitch != 0.0
 }
 
+/// The same choices with the sound as recorded.
+pub fn Settings.as_recorded(s: Settings) -> Settings {
+    Settings { soft_plastic: false, tone: 0.0, force: 0.5, pitch: 0.0, ..s }
+}
+
 /// Half volume is the level of the packs; full volume is 12 dB more.
 pub fn Settings.gain(s: Settings) -> f32 {
     4.0 * s.volume * s.volume

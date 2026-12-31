@@ -5,22 +5,37 @@ priv fn on_message(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.C
     cmds
 }
 
-/// The whole window, drawn without a screen.
+/// A whole window, drawn without a screen.
 priv struct Bench {
+    pane: Pane
     scene: ui.Scene<Msg>
     window: ui.Window
     model: Model
 }
 
 priv fn bench(model: Model) -> Bench {
-    let b = Bench { scene: ui.Scene.open<Msg>(512, WINDOW_W, WINDOW_H), window: ui.Window.headless(MODE), model: model.clone() }
+    bench_of(.Window, model, WINDOW_W, WINDOW_H)
+}
+
+priv fn bench_of(pane: Pane, model: Model, w: f32, h: f32) -> Bench {
+    let b = Bench { pane, scene: ui.Scene.open<Msg>(512, w, h), window: ui.Window.headless(MODE), model: model.clone() }
     b.scene.prefer(.Instant)
     b.draw_now()
     b
 }
 
 priv fn Bench.draw_now(mut b: Bench) {
-    let _ = b.scene.step_with(b.model, mut b.window, ui.OutlineText {}, draw)
+    let _ = match b.pane {
+        Pane.Window => b.scene.step_with(b.model, mut b.window, ui.OutlineText {}, draw)
+        Pane.Panel => b.scene.step_with(b.model, mut b.window, ui.OutlineText {}, draw_panel)
+    }
+}
+
+priv fn Bench.send(mut b: Bench, input: ui.Input) {
+    match b.pane {
+        Pane.Window => b.scene.input_with(mut b.model, input, draw, on_message)
+        Pane.Panel => b.scene.input_with(mut b.model, input, draw_panel, on_message)
+    }
 }
 
 /// Presses and releases `dx`, `dy` away from the middle of a node.
@@ -28,8 +43,8 @@ priv fn Bench.press(mut b: Bench, id: ui.Id, dx: f32, dy: f32) -> bool {
     let .Some(r) = b.scene.rect_of(id) else { return false }
     let x = r.x + r.w * 0.5 + dx
     let y = r.y + r.h * 0.5 + dy
-    b.scene.input_with(mut b.model, .Down { x, y }, draw, on_message)
-    b.scene.input_with(mut b.model, .Up { x, y }, draw, on_message)
+    b.send(.Down { x, y })
+    b.send(.Up { x, y })
     b.draw_now()
     true
 }
@@ -38,8 +53,12 @@ priv fn typical() -> Model {
     Model { settings: Settings {}, switches: bloodclack.library.sources(), hears_keys: true }
 }
 
+priv fn root() -> ui.Id {
+    ui.key("window").child("root")
+}
+
 priv fn main_column() -> ui.Id {
-    ui.key("root").child("main")
+    root().child("main")
 }
 
 test "pressing around a dial turns it to the pointer" {
@@ -69,7 +88,7 @@ test "arrow keys turn a focused dial by one step" {
 
 test "a switch row, the big key and the sound switch each do their job" {
     let b = bench(typical())
-    let sidebar = ui.key("root").child("sidebar")
+    let sidebar = root().child("sidebar")
     assert b.press(sidebar.child("switches").index(2), 0.0, 0.0)
     assert b.model.settings.switch == 2
     assert b.press(main_column().child("stage").child("middle").child("well").child("drop").child("press"), 0.0, 0.0)
@@ -86,8 +105,8 @@ test "a switch row, the big key and the sound switch each do their job" {
 }
 
 test "reset shows only for a changed sound, and the access card only without access" {
-    let reset = main_column().child("stage").child("headline").child("reset")
-    let card = ui.key("root").child("sidebar").child("access")
+    let reset = main_column().child("stage").child("headline").child("actions").child("reset")
+    let card = root().child("sidebar").child("access")
     let plain = bench(typical())
     assert plain.scene.rect_of(reset) is .None
     assert plain.scene.rect_of(card) is .None
@@ -95,4 +114,36 @@ test "reset shows only for a changed sound, and the access card only without acc
     assert changed.scene.rect_of(card) is .Some(_)
     assert changed.press(reset, 0.0, 0.0)
     assert !changed.model.settings.is_shaped()
+}
+
+test "Share opens a sheet that blocks the window behind it until Done" {
+    let b = bench(typical())
+    let share = main_column().child("stage").child("headline").child("actions").child("share")
+    assert b.press(share, 0.0, 0.0)
+    assert b.model.share_open
+    let sheet = ui.key("window").child("share").child("center").child("middle").child("panel")
+    assert b.press(sheet.child("yours").child("copy"), 0.0, 0.0)
+    assert b.model.copied
+    // The big key lies under the sheet.
+    assert b.press(main_column().child("stage").child("middle").child("well").child("drop").child("press"), 0.0, 0.0)
+    assert !b.model.key_down
+    assert b.press(sheet.child("done"), 0.0, 0.0)
+    assert !b.model.share_open
+}
+
+test "the menu bar panel changes the switch, the sound and the mouse, and opens the window" {
+    let b = bench_of(.Panel, Model { window_open: false, ..typical() }, PANEL_W + 2.0 * PANEL_MARGIN, PANEL_H + 2.0 * PANEL_MARGIN)
+    b.model.open_panel(10.0, 20.0)
+    let rows = ui.key("around").child("panel").child("rows")
+    assert b.press(rows.child("sound").child("picker").index(3), 0.0, 0.0)
+    assert b.model.settings.switch == 3
+    assert b.press(rows.child("live").child("on"), 0.0, 0.0)
+    assert !b.model.settings.on
+    assert b.press(rows.child("live").child("mouse"), 0.0, 0.0)
+    assert b.model.settings.mouse
+    assert b.press(rows.child("sound").child("Volume").child("tube").child("grip"), 138.0, 0.0)
+    assert b.model.settings.volume == 1.0
+    assert b.press(rows.child("foot").child("open"), 0.0, 0.0)
+    assert b.model.window_open
+    assert !b.model.panel.open
 }

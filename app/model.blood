@@ -24,6 +24,12 @@ pub enum Msg {
     /// The bridge has news: a key moved or a menu item was picked.
     News
     CloseWindow
+    ShowWindow
+    OpenShare
+    CloseShare
+    CopyShare
+    /// Reads a shared sound from the clipboard.
+    PasteShare
     Resized(f32, f32)
     Save
     Quit
@@ -49,7 +55,36 @@ pub struct Model {
     pub shortcut_name: str = ""
     pub window_w: f32 = WINDOW_W
     pub window_h: f32 = WINDOW_H
+    pub share_open: bool = false
+    pub copied: bool = false
+    pub paste_failed: bool = false
+    pub panel: Panel = Panel {}
     pub art: Art = Art {}
+    pub panel_art: PanelArt = PanelArt {}
+}
+
+/// The menu bar panel. Its window is made when it first opens, and then only hides.
+@derive(Copy)
+pub struct Panel {
+    pub open: bool = false
+    pub made: bool = false
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+/// Opens the panel at a place on the screen.
+pub fn Model.open_panel(mut m: Model, x: f32, y: f32) {
+    m.panel = Panel { open: true, made: true, x, y }
+}
+
+/// Takes a shared sound from pasted text, or says that there is none.
+pub fn Model.take_share(mut m: Model, text: str) {
+    let read = read_share(text, m.settings, m.switches.view_of())
+    m.paste_failed = read is .None
+    if read is .Some(s) {
+        m.settings = s
+        m.share_open = false
+    }
 }
 
 pub fn Model.apply(mut m: Model, msg: Msg) {
@@ -67,9 +102,20 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
             m.recording = !m.recording
             m.refusal = .None
         }
-        Msg.Reset => m.settings = Settings { soft_plastic: false, tone: 0.0, force: 0.5, pitch: 0.0, ..m.settings }
+        Msg.Reset => m.settings = m.settings.as_recorded()
         Msg.Preview => m.key_down = true
         Msg.PreviewUp => m.key_down = false
+        Msg.ShowWindow => {
+            m.window_open = true
+            m.panel.open = false
+        }
+        Msg.OpenShare => {
+            m.share_open = true
+            m.copied = false
+            m.paste_failed = false
+        }
+        Msg.CloseShare => m.share_open = false
+        Msg.CopyShare => m.copied = true
         Msg.CloseWindow => {
             m.window_open = false
             m.recording = false

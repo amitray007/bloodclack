@@ -44,7 +44,7 @@ priv fn switch_row(mut v: ui.View<Msg>, i: u64, m: Model, picked: bool) {
     v.row_ix(i, ui.Box { align: .Center, gap: 10.0, style: row }) { mut v =>
         v.on_click(.PickSwitch(i))
         v.describe_label(s.name)
-        portrait(mut v, if i < m.art.portraits.len() { m.art.portraits[i] } else { ui.ImageId.none() }, picked)
+        portrait(mut v, portrait_of(m.art.portraits.view_of(), i), picked)
         v.col("words", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             let name = v.style(ink(if picked { k.text } else { k.muted }, 14.0, ui.FACE_SEMIBOLD))
             v.row("top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>

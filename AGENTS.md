@@ -2,7 +2,7 @@
 
 A Mac app that makes mechanical keyboard sounds, written in Blood. Public, MIT, not for sale. Read `docs/plan.md` for scope and order, and `docs/research.md` for rivals and open questions.
 
-Check command: `blood check && blood lint && blood test`. Build the app with `scripts/app.sh` and the blind test page with `scripts/blind-test.sh`. After a change to the window, draw every state with `scripts/shots.sh` and look at the images in `build/shots/`; it opens no window. `scripts/icon.sh` turns the drawn key into the app icon.
+Check command: `blood check && blood lint && blood test`. Build the app with `scripts/app.sh`, which also installs it in `/Applications`, and the blind test page with `scripts/blind-test.sh`. After a change to the window, draw every state with `scripts/shots.sh` and look at the images in `build/shots/`; it opens no window. `scripts/icon.sh` turns the drawn key into the app icon.
 
 ## Invariants
 

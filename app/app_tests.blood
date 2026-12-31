@@ -50,6 +50,43 @@ test "reset keeps everything but the shape" {
     assert m.settings == Settings { switch: 1, volume: 0.8, width: 0.1, mouse: true, shortcut: 0x1801 }
 }
 
+test "a shared sound comes back from the middle of a message" {
+    let switches = bloodclack.library.sources()
+    let mine = Settings { switch: 1, soft_plastic: true, tone: -0.3, force: 0.8, pitch: -1.5 }
+    let text = share_text(mine, switches.view_of())
+    assert text == "bloodclack thock soft tone-30 force+60 pitch-1.5"
+    let theirs = Settings { switch: 3, tone: 1.0, volume: 0.9, mouse: true, shortcut: 0x1801 }
+    let got = read_share("Bloodclack is fun! Try this: \"$text.\" See you", theirs, switches.view_of()) ?? Settings {}
+    assert share_text(got, switches.view_of()) == text
+    assert got.volume == 0.9
+    assert got.mouse
+    assert got.shortcut == 0x1801
+}
+
+test "a shared sound as recorded clears the dials, and values stay in range" {
+    let switches = bloodclack.library.sources()
+    assert share_text(Settings { switch: 2 }, switches.view_of()) == "bloodclack click"
+    let plain = read_share("bloodclack click", Settings { tone: 0.5, soft_plastic: true }, switches.view_of()) ?? Settings {}
+    assert plain == Settings { switch: 2 }
+    let wild = read_share("bloodclack linear tone+900 pitch\u{2212}5.5 force-100", Settings {}, switches.view_of()) ?? Settings {}
+    assert wild == Settings { switch: 4, tone: 1.0, pitch: -5.5, force: 0.0 }
+}
+
+test "text without a sound changes nothing and says so" {
+    let m = Model { settings: Settings { switch: 1, tone: 0.5 }, switches: bloodclack.library.sources(), share_open: true }
+    let before = m.settings
+    for text in ["", "bloodclack", "bloodclack purple tone+10", "thock soft"] {
+        m.take_share(text)
+        assert m.settings == before
+        assert m.paste_failed
+        assert m.share_open
+    }
+    m.take_share("bloodclack creamy")
+    assert !m.paste_failed
+    assert !m.share_open
+    assert m.settings == Settings {}
+}
+
 test "volume and stereo need no new presses, tone does" {
     assert !needs_new_presses(Settings {}, Settings { volume: 1.0, width: 1.0, on: false })
     assert needs_new_presses(Settings {}, Settings { tone: 0.1 })

@@ -4,7 +4,7 @@ Mechanical keyboard sounds for your Mac, written in [Blood](https://blood-lang.o
 
 **Status: early.** There is a first Mac app with five switches. It has no signed download yet, so you build it yourself.
 
-You need the Blood compiler that `package.blood` pins, `ffmpeg` and Xcode's command line tools. Run `scripts/app.sh`, then open `dist/Bloodclack.app`. macOS asks for Input Monitoring permission, and asks again after each rebuild. The recordings and their licences are listed in [recordings/SOURCES.md](recordings/SOURCES.md).
+You need the Blood compiler that `package.blood` pins, `ffmpeg` and Xcode's command line tools. Run `scripts/app.sh`. It builds `dist/Bloodclack.app` and installs it in `/Applications`, where it replaces an older copy. macOS asks for Input Monitoring permission, and asks again after each rebuild. The recordings and their licences are listed in [recordings/SOURCES.md](recordings/SOURCES.md).
 
 Bluetooth headphones add their own delay, which an app cannot remove. Use speakers or wired headphones to judge the timing.
 
@@ -24,16 +24,16 @@ The first version calculated every sound from the parts of a switch. In a [blind
 - A shortcut that switches the sound from any app
 - A bloodstain and a blood type for each switch, grown from its own recording
 - A key on screen that moves as you type
-- A menu bar item to turn the sound on and off
+- A menu bar panel with the switches, the volume, the sound and the mouse clicks
+- Sharing a sound as a line of text, such as `bloodclack thock soft tone-30`
 
 ## Planned for the first release
 
 - About 12 switches
-- Sharing a switch as text
 
 ## Privacy
 
-macOS asks for Input Monitoring permission before any app can notice your keys. Bloodclack does not store what you type, collect analytics or use the internet. All the code that sees a key or a mouse button is in [bridge/bridge.m](bridge/bridge.m): it keeps only "down or up" and a left-right position. The one key it saves is the shortcut you pick. Password fields that block key access stay silent.
+macOS asks for Input Monitoring permission before any app can notice your keys. Bloodclack does not store what you type, collect analytics or use the internet. All the code that sees a key or a mouse button is in [bridge/bridge.m](bridge/bridge.m): it keeps only "down or up" and a left-right position. The one key it saves is the shortcut you pick. It reads the clipboard only when you click Paste. Password fields that block key access stay silent.
 
 ## Contributing
 
