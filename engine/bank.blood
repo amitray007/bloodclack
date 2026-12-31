@@ -1,0 +1,99 @@
+/// Cuts a typing recording into single key presses that the engine can play one at a time.
+namespace bloodclack.engine
+
+/// Single presses of one switch, each at the mean strength of its travel in the recording.
+pub struct Bank {
+    pub downs: Vec<Vec<f32>>
+    pub ups: Vec<Vec<f32>>
+}
+
+/// Which events may become samples.
+@derive(Copy)
+priv struct Filter {
+    /// A press needs this much time to itself, or its cut would hold part of the next hit.
+    alone_ms: f64
+    softest: f32
+    hardest: f32
+}
+
+/// Very soft and very hard hits are often slips or two keys at once.
+priv const STRICT: Filter = Filter { alone_ms: 80.0, softest: 0.6, hardest: 1.6 }
+/// For key-ups of clicky switches, which are uneven and close to the next hit.
+priv const RELAXED: Filter = Filter { alone_ms: 50.0, softest: 0.4, hardest: 2.5 }
+/// Fewer samples than this repeat audibly.
+priv const TOO_FEW: u64 = 4
+
+priv const LEAD_MS: f64 = 2.0
+priv const FADE_IN_MS: f64 = 1.0
+priv const LONGEST_MS: f64 = 180.0
+/// The end of a cut fades over this share of its length, so the room noise never stops abruptly.
+priv const FADE_OUT_SHARE: f32 = 0.45
+
+/// Takes up to `most` presses of each travel, spread over the whole recording.
+pub fn cut_bank(samples: [f32], sample_rate: u32, most: u64) -> Bank {
+    let events = find_events(samples, sample_rate)
+    Bank {
+        downs: cut_travel(samples, events.view_of(), .Down, sample_rate, most)
+        ups: cut_travel(samples, events.view_of(), .Up, sample_rate, most)
+    }
+}
+
+pub fn Bank.of(b: Bank, travel: Travel) -> [Vec<f32>] {
+    match travel {
+        Travel.Down => b.downs.view_of()
+        Travel.Up => b.ups.view_of()
+    }
+}
+
+/// Picks a sample for the next press, never the one that just played.
+pub fn next_sample(count: u64, last: u64, seed: u64) -> u64 {
+    if count < 2 {
+        return 0
+    }
+    if last >= count {
+        return seed % count
+    }
+    (last + 1 + seed % (count - 1)) % count
+}
+
+priv fn cut_travel(samples: [f32], events: [KeyEvent], travel: Travel, sample_rate: u32, most: u64) -> Vec<Vec<f32>> {
+    let strict = usable_events(events, travel, STRICT, samples.len(), sample_rate)
+    let usable = if strict.len() >= TOO_FEW { strict } else { usable_events(events, travel, RELAXED, samples.len(), sample_rate) }
+    let count = std.num.min(most, usable.len())
+    [cut_one(samples, events, usable[k * usable.len() / count], sample_rate) for k in 0..count]
+}
+
+priv fn usable_events(events: [KeyEvent], travel: Travel, filter: Filter, end: u64, sample_rate: u32) -> Vec<u64> {
+    let usable: Vec<u64> = []
+    for i in 0..events.len() {
+        let e = events[i]
+        let typical = e.velocity > filter.softest && e.velocity < filter.hardest
+        if e.travel == travel && typical && room_after(events, i, end) >= frames(filter.alone_ms, sample_rate) {
+            usable.push(i)
+        }
+    }
+    usable
+}
+
+priv fn room_after(events: [KeyEvent], i: u64, end: u64) -> u64 {
+    let next = if i + 1 < events.len() { events[i + 1].at } else { end }
+    next - events[i].at
+}
+
+priv fn cut_one(samples: [f32], events: [KeyEvent], i: u64, sample_rate: u32) -> Vec<f32> {
+    let e = events[i]
+    let lead = std.num.min(frames(LEAD_MS, sample_rate), e.at)
+    // Stop one lead early, before the next hit starts to rise.
+    let body = std.num.min(room_after(events, i, samples.len()) - lead, frames(LONGEST_MS, sample_rate))
+    let start = e.at - lead
+    let len = lead + body
+    let fade_in = frames(FADE_IN_MS, sample_rate).to_f32()
+    let fade_out = len.to_f32() * FADE_OUT_SHARE
+    [samples[start + n] * edge_gain(n, len, fade_in, fade_out) / e.velocity for n in 0..len]
+}
+
+priv fn edge_gain(n: u64, len: u64, fade_in: f32, fade_out: f32) -> f32 {
+    let from_start = audio.clamp_f32(n.to_f32() / fade_in, 0.0, 1.0)
+    let from_end = audio.clamp_f32((len - 1 - n).to_f32() / fade_out, 0.0, 1.0)
+    raised_cosine(from_start) * raised_cosine(from_end)
+}

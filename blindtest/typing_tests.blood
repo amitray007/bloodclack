@@ -1,0 +1,13 @@
+namespace bloodclack.blindtest
+
+test "typing plays a press at every event and nothing before the first" {
+    let samples = bloodclack.engine.test_typing(96000, [(4800, 0.5), (12000, 0.25), (40000, 0.5), (47000, 0.25)])
+    let events = bloodclack.engine.find_events(samples.view_of(), 48000)
+    let bank = bloodclack.engine.cut_bank(samples.view_of(), 48000, 8)
+    let out = play_typing(bank, events.view_of(), bloodclack.engine.Shape {}, 96000, 1, 48000)
+    assert out.len() == 96000
+    assert bloodclack.library.peak_dbfs(out.slice(0, 4700).view_of()) < -100.0
+    for e in events {
+        assert bloodclack.library.peak_dbfs(out.slice(e.at, e.at + 960).view_of()) > -20.0
+    }
+}

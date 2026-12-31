@@ -1,0 +1,146 @@
+/// The recorded switches: where each came from, and its presses cut and levelled.
+namespace bloodclack.library
+
+pub const SAMPLE_RATE: u32 = 48000
+priv const PRESSES_PER_BANK: u64 = 8
+priv const PREFERRED_LUFS: f32 = -20.0
+/// Leaves room for the hardest force and for overlapping keys.
+priv const CEILING_DBFS: f32 = -12.0
+
+/// How the switch works, as far as the author says what it is.
+@derive(Copy, Eq)
+pub enum Kind {
+    Linear
+    Tactile
+    Clicky
+    Unnamed
+}
+
+pub struct Source {
+    /// File name of the recording without its extension.
+    pub file: str
+    pub name: str
+    /// What the author says was recorded.
+    pub switch: str
+    pub kind: Kind
+    /// What the measured sound is like, in a few words.
+    pub nature: str
+    /// Colour of the switch's stem, 0xRRGGBB.
+    pub stem: u32
+    pub title: str
+    pub author: str
+    pub url: str
+}
+
+pub struct Loaded {
+    pub source: Source
+    pub samples: Vec<f32>
+    pub bank: bloodclack.engine.Bank
+}
+
+pub fn sources() -> Vec<Source> {
+    [
+        Source {
+            file: "creamy-technics"
+            name: "Creamy"
+            switch: "Gateron Yellow, lubed"
+            kind: .Linear
+            nature: "Smooth and soft. Over in a blink."
+            stem: 0xe9c23f
+            title: "Keyboard typing sounds: Unidentified Technics keyboard"
+            author: "zrrion"
+            url: "https://freesound.org/people/zrrion/sounds/665075/"
+        }
+        Source {
+            file: "thock-aliyahb"
+            name: "Thock"
+            switch: "Switch not named"
+            kind: .Unnamed
+            nature: "Dark and heavy. Rings the longest."
+            stem: 0x9a929c
+            title: "Thocky Keyboard Typing (No Spaces)"
+            author: "aliyahb"
+            url: "https://freesound.org/people/aliyahb/sounds/869165/"
+        }
+        Source {
+            file: "click-boxjade"
+            name: "Click"
+            switch: "Kailh Box Jade"
+            kind: .Clicky
+            nature: "Thin and bright. All spray."
+            stem: 0x35b58c
+            title: "Kailh Box Jade Switches Sound"
+            author: "el_boss"
+            url: "https://freesound.org/people/el_boss/sounds/643558/"
+        }
+        Source {
+            file: "tactile-ducky-brown"
+            name: "Tactile"
+            switch: "Brown switches"
+            kind: .Tactile
+            nature: "The darkest blood, full of clots."
+            stem: 0x9b6239
+            title: "Mechanical Keyboard Typing"
+            author: "eclectic-kitty"
+            url: "https://freesound.org/people/eclectic-kitty/sounds/757638/"
+        }
+        Source {
+            file: "linear-gateron-black"
+            name: "Linear"
+            switch: "Gateron Black"
+            kind: .Linear
+            nature: "Goes down bright, comes up dark."
+            stem: 0x6b6470
+            title: "Gateron Black Switches Sound"
+            author: "el_boss"
+            url: "https://freesound.org/people/el_boss/sounds/643559/"
+        }
+    ]
+}
+
+/// Reads every recording from `dir`, decoded to 48 kHz mono WAV, and cuts its presses.
+pub fn load_all(dir: str) -> Vec<Loaded> needs { std.sys.Fs } fails { std.sys.IoError, audio.Error } {
+    let loaded: Vec<Loaded> = []
+    for source in sources() {
+        let wav = std.sys.Fs.read(std.path.join(dir, "${source.file}.wav"))?
+        let samples = decoded(source.file, wav.view_of())?
+        let bank = bloodclack.engine.cut_bank(samples.view_of(), SAMPLE_RATE, PRESSES_PER_BANK)
+        loaded.push(Loaded { source: source.clone(), samples, bank })
+    }
+    loaded
+}
+
+/// Mono samples of a WAV file, which must be at the engine's sample rate.
+pub fn decoded(name: str, wav: [u8]) -> Vec<f32> fails { audio.Error } {
+    let clip = audio.decode_wav_mono(wav)?
+    if clip.sample_rate != SAMPLE_RATE {
+        fail audio.Error { detail: "$name: expected $SAMPLE_RATE Hz, got ${clip.sample_rate}" }
+    }
+    clip.samples
+}
+
+/// The bank of each switch at one common loudness.
+pub fn levelled(loaded: [Loaded]) -> Vec<bloodclack.engine.Bank> {
+    let levels = [ClipLevel.measure(in_a_row(l.bank).view_of(), SAMPLE_RATE) for l in loaded]
+    let target = common_target_lufs(PREFERRED_LUFS, CEILING_DBFS, levels.view_of())
+    [scaled_bank(loaded[i].bank, target - levels[i].lufs) for i in 0..loaded.len()]
+}
+
+priv fn scaled_bank(bank: bloodclack.engine.Bank, gain_db: f32) -> bloodclack.engine.Bank {
+    bloodclack.engine.Bank {
+        downs: [scaled(p.view_of(), gain_db) for p in bank.downs]
+        ups: [scaled(p.view_of(), gain_db) for p in bank.ups]
+    }
+}
+
+priv fn in_a_row(bank: bloodclack.engine.Bank) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for travel in [bloodclack.engine.Travel.Down, bloodclack.engine.Travel.Up] {
+        for press in bank.of(travel) {
+            for v in press {
+                out.push(v)
+            }
+        }
+    }
+    out
+}

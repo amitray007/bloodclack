@@ -1,0 +1,82 @@
+/// Listens to a press and describes it: how bright it is, how long it rings, and how loud it is
+/// from its lowest to its highest tones. Pure: no macOS, file or network calls.
+namespace bloodclack.engine
+
+pub const BANDS: u64 = 9
+priv const LOWEST_HZ: f32 = 110.0
+priv const HIGHEST_HZ: f32 = 9000.0
+/// A band this far below the loudest one counts as silent.
+priv const RANGE_DB: f32 = 30.0
+priv const WINDOW: u64 = 4096
+/// A press has ended when it holds this share of its energy.
+priv const ENDED: f32 = 0.9
+
+pub struct Voice {
+    /// The middle of the sound's energy on a musical scale.
+    pub brightness_hz: f32
+    /// Time until the press has spent nine tenths of its energy.
+    pub ring_ms: f32
+    pub peak: f32
+    /// Loudness from the lowest tones to the highest, 1 for the loudest band.
+    pub bands: Vec<f32>
+}
+
+/// The mean of several presses, because no two are alike. Silent for no presses.
+pub fn listen(presses: [Vec<f32>], sample_rate: u32) -> Voice {
+    let energy: Vec<f32> = Vec.filled(BANDS, 0.0)
+    let (octaves, total, ring, peak) = (0.0f32, 0.0f32, 0.0f32, 0.0f32)
+    for press in presses {
+        let power = power_spectrum(press.view_of())
+        for i in 1..power.len() {
+            let hz = i.to_f32() * sample_rate.to_f32() / WINDOW.to_f32()
+            octaves += power[i] * std.f32.ln(hz)
+            total += power[i]
+            energy[band_of(hz)] += power[i]
+        }
+        ring += ring_ms(press.view_of(), sample_rate)
+        peak = std.f32.max(peak, peak_after(press.view_of(), 0, press.len()))
+    }
+    if total <= 0.0 {
+        return Voice { brightness_hz: LOWEST_HZ, ring_ms: 0.0, peak: 0.0, bands: Vec.filled(BANDS, 0.0) }
+    }
+    Voice { brightness_hz: std.f32.exp(octaves / total), ring_ms: ring / presses.len().to_f32(), peak, bands: levels(energy.view_of()) }
+}
+
+priv fn power_spectrum(press: [f32]) -> Vec<f32> {
+    let re: Vec<f32> = Vec.filled(WINDOW, 0.0)
+    let im: Vec<f32> = Vec.filled(WINDOW, 0.0)
+    for i in 0..std.num.min(press.len(), WINDOW) {
+        re[i] = press[i]
+    }
+    audio.fft_radix2_inplace(mut re, mut im, WINDOW)
+    [re[i] * re[i] + im[i] * im[i] for i in 0..(WINDOW / 2)]
+}
+
+/// Bands are equal steps on a musical scale; what lies outside belongs to the nearest one.
+priv fn band_of(hz: f32) -> u64 {
+    let at = std.f32.ln(hz / LOWEST_HZ) / std.f32.ln(HIGHEST_HZ / LOWEST_HZ)
+    (audio.clamp_f32(at, 0.0, 0.9999) * BANDS.to_f32()).to_u64()
+}
+
+priv fn levels(energy: [f32]) -> Vec<f32> {
+    let most: f32 = 0.0
+    for e in energy {
+        most = std.f32.max(most, e)
+    }
+    [audio.clamp_f32(1.0 + 10.0 * std.f32.log10(std.f32.max(e / most, 0.0000001)) / RANGE_DB, 0.0, 1.0) for e in energy]
+}
+
+priv fn ring_ms(press: [f32], sample_rate: u32) -> f32 {
+    let all: f32 = 0.0
+    for v in press {
+        all += v * v
+    }
+    let spent: f32 = 0.0
+    for i in 0..press.len() {
+        spent += press[i] * press[i]
+        if spent >= ENDED * all {
+            return 1000.0 * i.to_f32() / sample_rate.to_f32()
+        }
+    }
+    0.0
+}

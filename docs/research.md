@@ -40,5 +40,5 @@ Calculated key sounds already exist. [Clakka](https://github.com/maty-millien/Cl
 ## Open questions
 
 - Which recordings can we use, and under which licence?
-- How long is the delay from key press to sound on built-in speakers?
+- How long is the full delay from key press to sound on built-in speakers? The sound path alone takes about 7 ms: 1.3 ms on average until the sound thread takes a press (400 presses, worst 8.8 ms), plus 5.7 ms of buffer and latency that the device reports. The first press after 20 idle seconds takes about 57 ms, because the output has to start. Measured on 31 December 2026 with a timing program around `bridge.m`, on a MacBook Pro (M1 Pro) with macOS 27.3. The time macOS needs to deliver a key is not in these numbers.
 - Does macOS keep the Input Monitoring permission after an update when the app has no paid Apple signature?

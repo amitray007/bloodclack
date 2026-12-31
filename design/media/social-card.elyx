@@ -1,0 +1,92 @@
+import "tokens/colors.elyx" as colorTokens
+import "images/drop.png" as markImage
+import "images/curtain-wet.png" as curtainImage
+import "components/big-key.elyx" as keys
+
+// The picture GitHub and chat apps show for a link to the repo.
+socialCard = frame {
+  left: 0px,
+  top: 0px,
+  width: 1280px,
+  height: 640px,
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [
+        stop(0%, colorTokens.colors.card),
+        stop(100%, colorTokens.colors.bg)
+      ]
+    }
+  },
+  overflow: .clip,
+  children: [light, curtain, bigKey, words],
+
+  light = frame {
+    left: 580px,
+    top: -80px,
+    width: 820px,
+    height: 820px,
+    fill: {
+      radial-gradient: {
+        stops: [
+          stop(0%, opacity(colorTokens.colors.red, 50%)),
+          stop(45%, opacity(colorTokens.colors.red, 26%)),
+          stop(100%, opacity(colorTokens.colors.red, 0%))
+        ]
+      }
+    }
+  }
+
+  curtain = frame {
+    left: 0px,
+    top: 0px,
+    width: 1280px,
+    height: 196px,
+    fill: {image: {ref: curtainImage, sizing: .stretch}}
+  }
+
+  bigKey = frame : keys.bigKey {
+    left: 802px,
+    top: 150px,
+    transform: [1.9, 0, 0, 0, 1.9, 0]
+  }
+
+  words = frame {
+    left: 88px,
+    top: 232px,
+    layout: {stack: {direction: .column, item-gap: 18px}},
+    children: [head, line, small],
+
+    head = frame {
+      layout: {stack: {align-items: .center, item-gap: 18px}},
+      children: [mark, title],
+
+      mark = frame {
+        width: 66px,
+        height: 92px,
+        fill: {image: {ref: markImage, sizing: .stretch}}
+      }
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Bloodclack",
+        font-size: 80,
+        font-style: "Bold",
+        letter-spacing: -2%
+      }
+    }
+
+    line = text {
+      fill: colorTokens.colors.ink,
+      contents: "Mechanical keyboard sounds for your Mac.\nEvery switch leaves its own bloodstain.",
+      font-size: 28,
+      line-height: 1.4
+    }
+
+    small = text {
+      fill: colorTokens.colors.muted,
+      contents: "Free, open source, written in Blood",
+      font-size: 22
+    }
+  }
+}

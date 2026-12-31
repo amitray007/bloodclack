@@ -1,0 +1,91 @@
+/// The stain a press leaves, as if the sound were one drop that hits a surface.
+namespace bloodclack.paint
+
+/// What decides the look of a switch's blood. All values run from 0 to 1.
+pub struct Character {
+    /// Dark to bright.
+    pub heat: f32 = 0.5
+    /// Rings for a short to a long time: how far the blood runs down.
+    pub weight: f32 = 0.5
+    /// How hard the drop hits.
+    pub strength: f32 = 1.0
+    /// Loudness from the lowest to the highest tones.
+    pub press: Vec<f32> = []
+    pub release: Vec<f32> = []
+}
+
+/// Side of the square a stain fills, in points.
+pub const STAIN_SIZE: f32 = 132.0
+priv const LONGEST_ARM: f32 = 53.0
+
+/// Low tones hang from the bottom as thick lobes and high tones stand on top as thin needles.
+/// The press shapes the left half and the release the right half.
+pub fn stain_blood(c: Character) -> Vec<Flow> {
+    let flows: Vec<Flow> = []
+    let middle = STAIN_SIZE * 0.5
+    let pool = 18.0 - 5.0 * c.heat
+    flows.push(bead(middle, middle, pool))
+    half_stain(mut flows, c.press.view_of(), c, middle, pool, -1.0)
+    half_stain(mut flows, c.release.view_of(), c, middle, pool, 1.0)
+    flows
+}
+
+priv fn half_stain(mut flows: Vec<Flow>, bands: [f32], c: Character, middle: f32, pool: f32, side: f32) {
+    let rng: u64 = 0x57A1
+    for i in 0..bands.len() {
+        let high = i.to_f32() / (bands.len() - 1).to_f32()
+        let loud = bands[i]
+        let (dx, dy) = way_of(high, side, 0.06 * audio.rng_bipolar(mut rng))
+        let r = (6.6 - 4.4 * high) * (0.45 + 0.55 * loud)
+        let arm = pool + (LONGEST_ARM - pool - r) * loud * loud * loud * (0.55 + 0.45 * c.strength)
+        let (x, y) = (middle + dx * arm, middle + dy * arm)
+        flows.push(Flow { x0: middle + dx * pool * 0.8, y0: middle + dy * pool * 0.8, r0: r * 1.1, x1: x, y1: y, r1: r * 0.42 })
+        flows.push(bead(x, y, r * 0.85))
+        if high < 0.3 {
+            // Heavy blood runs on down after it lands.
+            let drop = 24.0 * c.weight * loud * (1.0 - 2.0 * high)
+            flows.push(Flow { x0: x, y0: y, r0: r * 0.7, x1: x, y1: std.f32.min(y + drop, STAIN_SIZE - r - 5.0), r1: r * 0.9 })
+        } else if loud > 0.55 {
+            // Thin blood breaks off and flies on.
+            let gap = arm + r + 3.0 + 4.0 * loud
+            flows.push(bead(middle + dx * gap, middle + dy * gap, r * 0.55))
+        }
+    }
+}
+
+/// Where a tone goes: from straight down for the lowest round to straight up for the highest.
+priv fn way_of(high: f32, side: f32, astray: f32) -> (f32, f32) {
+    let angle = 0.17 + 2.72 * high + astray
+    (side * std.f32.sin(angle), std.f32.cos(angle))
+}
+
+/// Side of the square that holds a splash, in points.
+pub const SPLASH_SIZE: f32 = 332.0
+priv const MOST_DROPS: f32 = 4.0
+
+/// Drops thrown out from under the key, as many each way as the sound is loud there. Their thin
+/// tails point back at the key. Each `pattern` throws them another way.
+pub fn splash_blood(c: Character, pattern: u64) -> Vec<Flow> {
+    let flows: Vec<Flow> = []
+    let rng: u64 = 0x5EA7 + 0x9E37 * pattern
+    half_splash(mut flows, c.press.view_of(), c.strength, -1.0, mut rng)
+    half_splash(mut flows, c.release.view_of(), c.strength, 1.0, mut rng)
+    flows
+}
+
+priv fn half_splash(mut flows: Vec<Flow>, bands: [f32], strength: f32, side: f32, mut rng: u64) {
+    let middle = SPLASH_SIZE * 0.5
+    for i in 0..bands.len() {
+        let high = i.to_f32() / (bands.len() - 1).to_f32()
+        // The same blood makes a few large drops or many small ones.
+        let drops = (bands[i] * bands[i] * MOST_DROPS * (1.0 + 2.0 * high) * strength + 0.5).to_u64()
+        for _ in 0..drops {
+            let (dx, dy) = way_of(high, side, 0.2 * audio.rng_bipolar(mut rng))
+            let speed = 0.5 + 0.5 * audio.rng_bipolar(mut rng)
+            let r = (5.0 - 3.6 * high) * (1.0 - 0.45 * speed)
+            let away = 114.0 + 40.0 * speed
+            let tail = away - r * (2.4 + 2.2 * high)
+            flows.push(Flow { x0: middle + dx * tail, y0: middle + dy * tail, r0: r * 0.12, x1: middle + dx * away, y1: middle + dy * away, r1: r })
+        }
+    }
+}

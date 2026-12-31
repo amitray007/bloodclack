@@ -1,0 +1,324 @@
+/// Paints thick liquid: shapes melt into each other, bulge like drops, and shine. Pure.
+namespace bloodclack.paint
+
+/// A stretch of liquid from one round end to another. Equal ends make a round bead.
+/// Flows that follow each other with the same `strand` above 0 are one bent rope: they join
+/// without a bulge. All others melt into each other.
+@derive(Copy)
+pub struct Flow {
+    pub x0: f32
+    pub y0: f32
+    pub r0: f32
+    pub x1: f32
+    pub y1: f32
+    pub r1: f32
+    pub strand: u32 = 0
+}
+
+pub fn bead(x: f32, y: f32, r: f32) -> Flow {
+    Flow { x0: x, y0: y, r0: r, x1: x, y1: y, r1: r }
+}
+
+/// Straight-alpha RGBA pixels.
+pub struct Picture {
+    pub rgba: Vec<u8>
+    pub w: u64
+    pub h: u64
+}
+
+/// How close, in points, two shapes must be before they pull together.
+priv const MELT: f32 = 7.0
+/// Liquid this high shows its full depth of colour.
+priv const DEEP: f32 = 7.0
+priv const SHADOW_X: f32 = 1.0
+priv const SHADOW_Y: f32 = 3.5
+/// A flow changes nothing further away than this: neither the outline nor the shadow.
+priv const REACH: f32 = MELT + 5.0
+/// Closer to the outline than this, the height is too small to matter.
+priv const RIM: f32 = 0.05
+priv const FAR: f32 = 1000.0
+
+@derive(Copy)
+struct Colour {
+    r: f32
+    g: f32
+    b: f32
+}
+
+/// The state of the blood: `heat` runs from 0, dark, to 1, bright.
+@derive(Copy)
+pub struct Blood {
+    pub heat: f32 = 0.6
+    pub wet: bool = true
+}
+
+/// What the liquid is made of.
+@derive(Copy)
+struct Substance {
+    thin: Colour
+    thick: Colour
+    /// Light that passes through and leaves on the far side.
+    through: Colour
+    shine: f32
+}
+
+/// From a vein: dark and slow.
+priv const DARK: Substance = Substance {
+    thin: Colour { r: 0.56, g: 0.01, b: 0.05 }
+    thick: Colour { r: 0.30, g: 0.00, b: 0.03 }
+    through: Colour { r: 0.46, g: 0.02, b: 0.05 }
+    shine: 0.9
+}
+/// From an artery: bright and thin.
+priv const BRIGHT: Substance = Substance {
+    thin: Colour { r: 1.00, g: 0.07, b: 0.05 }
+    thick: Colour { r: 0.76, g: 0.02, b: 0.02 }
+    through: Colour { r: 0.95, g: 0.12, b: 0.06 }
+    shine: 1.0
+}
+priv const DRY: Substance = Substance {
+    thin: Colour { r: 0.25, g: 0.09, b: 0.09 }
+    thick: Colour { r: 0.17, g: 0.055, b: 0.06 }
+    through: Colour { r: 0.05, g: 0.01, b: 0.01 }
+    shine: 0.1
+}
+
+/// The socket of a keycap: a cross pressed through the liquid down to the ground.
+@derive(Copy)
+pub struct Socket {
+    pub x: f32
+    pub y: f32
+    /// From the middle to the end of an arm.
+    pub arm: f32
+    /// Half the width of an arm.
+    pub half: f32
+}
+
+/// Paints `flows`, given in points, into a picture of `w` by `h` points at `scale` pixels each.
+pub fn paint_liquid(flows: [Flow], w: f32, h: f32, scale: f32, blood: Blood) -> Picture {
+    paint_pressed(flows, .None, w, h, scale, blood)
+}
+
+/// Like `paint_liquid`, with a socket pressed into the liquid.
+pub fn paint_pressed(flows: [Flow], socket: Option<Socket>, w: f32, h: f32, scale: f32, blood: Blood) -> Picture {
+    let pw = (w * scale).to_u64()
+    let ph = (h * scale).to_u64()
+    let (field, dome) = surface(flows, pw, ph, scale)
+    if socket is .Some(cut) {
+        press(mut field, mut dome, cut, pw, scale)
+    }
+    let stuff = if blood.wet { mixed(DARK, BRIGHT, blood.heat) } else { DRY }
+    // Most of a picture is empty, and so stays as it is made here.
+    let rgba: Vec<u8> = Vec.filled(pw * ph * 4, 0)
+    let lag = (SHADOW_Y * scale).to_u64() * pw + (SHADOW_X * scale).to_u64()
+    for y in 0..ph {
+        for x in 0..pw {
+            let i = y * pw + x
+            let cover = audio.clamp_f32(0.5 - field[i] * scale, 0.0, 1.0)
+            let above = if i >= lag { field[i - lag] } else { FAR }
+            if cover <= 0.0 && above >= 6.0 {
+                continue
+            }
+            let shade = if above < 6.0 { 0.6 * (1.0 - std.f32.smoothstep(-3.0, 6.0, above)) } else { 0.0 }
+            if cover <= 0.0 {
+                set_pixel(mut rgba, i, Colour { r: 0.0, g: 0.0, b: 0.0 }, shade)
+                continue
+            }
+            let lit = light(dome.view_of(), x, y, pw, ph, scale, stuff)
+            let alpha = cover + shade * (1.0 - cover)
+            let k = cover / alpha
+            set_pixel(mut rgba, i, Colour { r: lit.r * k, g: lit.g * k, b: lit.b * k }, alpha)
+        }
+    }
+    Picture { rgba, w: pw, h: ph }
+}
+
+/// Where a point lies from a piece of liquid.
+@derive(Copy)
+pub struct Near {
+    /// Signed distance in points to the outline, below 0 inside.
+    pub d: f32
+    /// How round the liquid is there: the radius of the ball that gives the surface its height.
+    pub r: f32
+}
+
+/// The melted outline as signed distances, and the height of the surface over the ground, both
+/// in points. Works column by column, and each flow touches only the rows it can reach.
+priv fn surface(flows: [Flow], pw: u64, ph: u64, scale: f32) -> (Vec<f32>, Vec<f32>) {
+    let field: Vec<f32> = Vec.filled(pw * ph, FAR)
+    let dome: Vec<f32> = Vec.filled(pw * ph, 0.0)
+    let nothing = Near { d: FAR, r: 1.0 }
+    // One column of everything so far, and one of the strand that is still being followed.
+    let all: Vec<Near> = Vec.filled(ph, nothing)
+    let rope: Vec<Near> = Vec.filled(ph, nothing)
+    for x in 0..pw {
+        let px = (x.to_f32() + 0.5) / scale
+        let strand: u32 = 0
+        let (top, low) = (ph, 0u64)
+        let (rope_top, rope_low) = (ph, 0u64)
+        for f in flows {
+            let reach = std.f32.max(f.r0, f.r1) + REACH
+            if px < std.f32.min(f.x0, f.x1) - reach || px > std.f32.max(f.x0, f.x1) + reach {
+                continue
+            }
+            if f.strand == 0 || f.strand != strand {
+                melt_in(mut all, mut rope, rope_top, rope_low)
+                rope_top = ph
+                rope_low = 0
+                strand = f.strand
+            }
+            let first = row_of(std.f32.min(f.y0, f.y1) - reach, scale, ph)
+            let last = row_of(std.f32.max(f.y0, f.y1) + reach, scale, ph)
+            for y in first..last {
+                let n = distance_to(f, px, (y.to_f32() + 0.5) / scale)
+                if n.d < rope[y].d {
+                    rope[y] = n
+                }
+            }
+            rope_top = std.num.min(rope_top, first)
+            rope_low = std.num.max(rope_low, last)
+            top = std.num.min(top, first)
+            low = std.num.max(low, last)
+        }
+        melt_in(mut all, mut rope, rope_top, rope_low)
+        for y in top..low {
+            field[y * pw + x] = all[y].d
+            dome[y * pw + x] = height(all[y])
+            all[y] = nothing
+        }
+    }
+    (field, dome)
+}
+
+/// Melts the rows `top` up to `low` of `rope` into `all`, and empties them.
+priv fn melt_in(mut all: Vec<Near>, mut rope: Vec<Near>, top: u64, low: u64) {
+    for y in top..low {
+        if rope[y].d < FAR {
+            all[y] = melt(all[y], rope[y])
+            rope[y] = Near { d: FAR, r: 1.0 }
+        }
+    }
+}
+
+priv fn row_of(y: f32, scale: f32, ph: u64) -> u64 {
+    std.num.min((std.f32.max(y, 0.0) * scale).to_u64(), ph)
+}
+
+/// The liquid stands back from the socket and rounds down to its edge.
+priv fn press(mut field: Vec<f32>, mut dome: Vec<f32>, cut: Socket, pw: u64, scale: f32) {
+    let lip = cut.half * 0.9
+    for i in 0..field.len() {
+        let away = distance_to_cross(cut, ((i % pw).to_f32() + 0.5) / scale, ((i / pw).to_f32() + 0.5) / scale)
+        field[i] = std.f32.max(field[i], 0.0 - away)
+        if away < lip {
+            let u = 1.0 - std.f32.max(away, 0.0) / lip
+            dome[i] = dome[i] * std.f32.sqrt(1.0 - u * u)
+        }
+    }
+}
+
+/// Signed distance to a cross with rounded ends, below 0 inside.
+priv fn distance_to_cross(cut: Socket, x: f32, y: f32) -> f32 {
+    let dx = std.f32.abs(x - cut.x)
+    let dy = std.f32.abs(y - cut.y)
+    let round = cut.half * 0.35
+    std.f32.min(distance_to_box(dx, dy, cut.arm - round, cut.half - round), distance_to_box(dx, dy, cut.half - round, cut.arm - round)) - round
+}
+
+priv fn distance_to_box(dx: f32, dy: f32, half_w: f32, half_h: f32) -> f32 {
+    let (x, y) = (dx - half_w, dy - half_h)
+    length(std.f32.max(x, 0.0), std.f32.max(y, 0.0)) + std.f32.min(std.f32.max(x, y), 0.0)
+}
+
+/// Exact for ends of different size: the sides touch both round ends without a corner.
+pub fn distance_to(f: Flow, x: f32, y: f32) -> Near {
+    let dx = f.x1 - f.x0
+    let dy = f.y1 - f.y0
+    let long = length(dx, dy)
+    if long <= 0.001 {
+        return Near { d: length(x - f.x0, y - f.y0) - f.r0, r: f.r0 }
+    }
+    let along = ((x - f.x0) * dx + (y - f.y0) * dy) / long
+    let aside = std.f32.abs((x - f.x0) * dy - (y - f.y0) * dx) / long
+    let lean = audio.clamp_f32((f.r0 - f.r1) / long, -0.98, 0.98)
+    let t = audio.clamp_f32((along - aside * lean / std.f32.sqrt(1.0 - lean * lean)) / long, 0.0, 1.0)
+    let r = f.r0 + t * (f.r1 - f.r0)
+    let d = length(along - t * long, aside) - r
+    if d > -RIM {
+        return Near { d, r }
+    }
+    // The ball that rises highest here is not the one closest to the outline.
+    let grow = f.r1 - f.r0
+    let top = audio.clamp_f32((f.r0 * grow + along * long) / (long * long * (1.0 - lean * lean)), 0.0, 1.0)
+    let ball = f.r0 + top * grow
+    let off = along - top * long
+    let z2 = std.f32.max(ball * ball - off * off - aside * aside, 0.0)
+    Near { d, r: -(z2 + d * d) / (2.0 * d) }
+}
+
+/// Plain and fast; the distances here are far from the limits that `hypot` guards against.
+priv fn length(x: f32, y: f32) -> f32 {
+    std.f32.sqrt(x * x + y * y)
+}
+
+/// The closer of two, rounded where they are equally close, as surface tension does.
+pub fn melt(a: Near, b: Near) -> Near {
+    let t = audio.clamp_f32(0.5 + 0.5 * (b.d - a.d) / MELT, 0.0, 1.0)
+    Near { d: blend(b.d, a.d, t) - MELT * t * (1.0 - t), r: blend(b.r, a.r, t) }
+}
+
+/// Height of the surface over the ground: round, as high as the liquid is wide.
+priv fn height(n: Near) -> f32 {
+    let u = audio.clamp_f32(1.0 + n.d / n.r, 0.0, 1.0)
+    n.r * std.f32.sqrt(1.0 - u * u)
+}
+
+priv fn light(dome: [f32], x: u64, y: u64, pw: u64, ph: u64, scale: f32, s: Substance) -> Colour {
+    let here = y * pw + x
+    let left = if x > 0 { here - 1 } else { here }
+    let right = if x + 1 < pw { here + 1 } else { here }
+    let above = if y > 0 { here - pw } else { here }
+    let below = if y + 1 < ph { here + pw } else { here }
+    // The rim of a drop is nearly upright; a limit keeps it from turning black.
+    let sx = audio.clamp_f32((dome[left] - dome[right]) * scale * 0.5, -2.2, 2.2)
+    let sy = audio.clamp_f32((dome[above] - dome[below]) * scale * 0.5, -2.2, 2.2)
+    let long = std.f32.sqrt(sx * sx + sy * sy + 1.0)
+    let (nx, ny, nz) = (sx / long, sy / long, 1.0 / long)
+    // The light stands above and a little to the left.
+    let (lx, ly, lz) = (-0.40f32, -0.70f32, 0.59f32)
+    let face = std.f32.max(nx * lx + ny * ly + nz * lz, 0.0)
+    // Halfway between the light and the eye, for the reflection.
+    let half = std.f32.max(nx * -0.224 + ny * -0.393 + nz * 0.892, 0.0)
+    let glint = s.shine * (0.95 * std.f32.pow(half, 140.0) + 0.16 * std.f32.pow(half, 14.0))
+    let away = std.f32.max(nx * 0.45 + ny * 0.80, 0.0) * 0.8
+    let thick = std.f32.min(dome[here] / DEEP, 1.0)
+    let body = 0.30 + 0.95 * face
+    Colour {
+        r: blend(s.thin.r, s.thick.r, thick) * body + s.through.r * away + glint
+        g: blend(s.thin.g, s.thick.g, thick) * body + s.through.g * away + glint * 0.90
+        b: blend(s.thin.b, s.thick.b, thick) * body + s.through.b * away + glint * 0.88
+    }
+}
+
+priv fn mixed(a: Substance, b: Substance, t: f32) -> Substance {
+    Substance { thin: mixed_colour(a.thin, b.thin, t), thick: mixed_colour(a.thick, b.thick, t), through: mixed_colour(a.through, b.through, t), shine: blend(a.shine, b.shine, t) }
+}
+
+priv fn mixed_colour(a: Colour, b: Colour, t: f32) -> Colour {
+    Colour { r: blend(a.r, b.r, t), g: blend(a.g, b.g, t), b: blend(a.b, b.b, t) }
+}
+
+priv fn blend(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+priv fn set_pixel(mut rgba: Vec<u8>, i: u64, c: Colour, alpha: f32) {
+    rgba[i * 4] = to_byte(c.r)
+    rgba[i * 4 + 1] = to_byte(c.g)
+    rgba[i * 4 + 2] = to_byte(c.b)
+    rgba[i * 4 + 3] = to_byte(alpha)
+}
+
+priv fn to_byte(v: f32) -> u8 {
+    (audio.clamp_f32(v, 0.0, 1.0) * 255.0 + 0.5).to_u8()
+}

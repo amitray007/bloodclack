@@ -1,0 +1,144 @@
+/// A sound as a line of text, such as `bloodclack thock soft tone-30 force+60 pitch-1.5`, and
+/// the sheet that copies and pastes it.
+namespace bloodclack.app
+
+priv const SHARE_WORD: str = "bloodclack"
+/// People paste whole messages, so punctuation may stick to a word.
+priv const PUNCTUATION: str = ".,:;!?\"'()`*"
+
+/// The switch and its shape. What is as recorded is left out.
+pub fn share_text(s: Settings, switches: [bloodclack.library.Source]) -> str {
+    let out = "$SHARE_WORD ${switches[s.switch].name.lower()}"
+    if s.soft_plastic {
+        out.push(" soft")
+    }
+    if s.tone != 0.0 {
+        out.push(" tone${signed(whole(s.tone * 100.0))}")
+    }
+    if s.force != 0.5 {
+        out.push(" force${signed(whole((2.0 * s.force - 1.0) * 100.0))}")
+    }
+    if s.pitch != 0.0 {
+        out.push(" pitch${if s.pitch > 0.0 { "+" } else { "" }}${audio.fmt_fixed(s.pitch, 1)}")
+    }
+    out
+}
+
+/// Finds a shared sound anywhere in `text` and puts it into `now`, which keeps its volume and
+/// its other choices. Nothing when the text names no switch of this app.
+pub fn read_share(text: str, now: Settings, switches: [bloodclack.library.Source]) -> Option<Settings> {
+    let out = now.as_recorded()
+    let started = false
+    let found = false
+    for raw in text.split_whitespace() {
+        let word = raw.trim_matches(PUNCTUATION).lower()
+        if !started {
+            started = word == SHARE_WORD
+        } else if !found {
+            let .Some(i) = named(switches, word) else {
+                // The app's name can stand in the message itself, before the shared line.
+                started = word == SHARE_WORD
+                continue
+            }
+            out.switch = i
+            found = true
+        } else if !out.read_word(word) {
+            break
+        }
+    }
+    if found { .Some(out) } else { .None }
+}
+
+priv fn Settings.read_word(mut s: Settings, word: str) -> bool {
+    if word == "soft" {
+        s.soft_plastic = true
+        return true
+    }
+    if amount_after(word, "tone") is .Some(v) {
+        s.tone = audio.clamp_f32(v / 100.0, -1.0, 1.0)
+        return true
+    }
+    if amount_after(word, "force") is .Some(v) {
+        s.force = audio.clamp_f32(0.5 + v / 200.0, 0.0, 1.0)
+        return true
+    }
+    if amount_after(word, "pitch") is .Some(v) {
+        s.pitch = audio.clamp_f32(v, -6.0, 6.0)
+        return true
+    }
+    false
+}
+
+priv fn named(switches: [bloodclack.library.Source], word: str) -> Option<u64> {
+    for i in 0..switches.len() {
+        if switches[i].name.lower() == word {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+/// Some keyboards turn a hyphen into a true minus sign.
+priv fn amount_after(word: str, name: str) -> Option<f32> {
+    if !word.starts_with(name) {
+        return .None
+    }
+    let amount = word[name.len..word.len].clone()
+    number(amount.replace("\u{2212}", "-").replace("+", ""), -100.0, 100.0)
+}
+
+priv fn signed(n: i64) -> str {
+    if n > 0 { "+$n" } else { "$n" }
+}
+
+priv fn share_sheet(mut v: ui.View<Msg>, m: Model) {
+    ui.kit.dialog(mut v, "share", m.share_open, "Share this sound", MODE, .CloseShare) { mut v =>
+        let k = look()
+        let quiet = v.style(ink(k.muted, 13.0, ui.FACE_REGULAR))
+        v.text("why", "Send this text to a friend. It holds settings, not audio.", quiet)
+        text_box(mut v, "yours") { mut v =>
+            let code = v.style(ink(k.text, 12.0, ui.FACE_MONO))
+            v.col("lines", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                for line in wrapped(share_text(m.settings, m.switches.view_of())) {
+                    v.text(line, line, code)
+                }
+            }
+            ui.kit.button(mut v, "copy", if m.copied { "Copied" } else { "Copy" }, ui.kit.ButtonStyle { kind: .Primary, radius: 8.0 }, MODE, .CopyShare)
+        }
+        v.rect("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: v.style(ui.Style { bg: .Some(k.line) }) })
+        let head = v.style(ink(k.text, 14.0, ui.FACE_SEMIBOLD))
+        v.text("friend", "Got one from a friend?", head)
+        text_box(mut v, "theirs") { mut v =>
+            let hint = v.style(ink(if m.paste_failed { k.red_light } else { k.muted }, 13.0, ui.FACE_REGULAR))
+            v.text("hint", if m.paste_failed { "The text you copied has no sound in it." } else { "Copy their text, then paste it here." }, hint)
+            ui.kit.button(mut v, "paste", "Paste", ui.kit.ButtonStyle { radius: 8.0 }, MODE, .PasteShare)
+        }
+        ui.kit.button(mut v, "done", "Done", ui.kit.ButtonStyle { radius: 8.0, fill: true }, MODE, .CloseShare)
+    }
+}
+
+priv fn text_box(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    let k = look()
+    let box = v.style(ui.Style { bg: .Some(rgb(0x080608)), border_w: 1.0, border: .Some(k.line), radius: 12.0, pad: ui.Insets { left: 12.0, top: 8.0, right: 8.0, bottom: 8.0 } })
+    v.row(key, ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0, style: box }) { mut v => body(mut v) }
+}
+
+priv const LINE_CHARS: u64 = 34
+
+/// Breaks the text between words, because a long one is wider than the sheet.
+priv fn wrapped(text: str) -> Vec<str> {
+    let lines: Vec<str> = []
+    let line = ""
+    for word in text.split_whitespace() {
+        if line != "" && line.len + 1 + word.len > LINE_CHARS {
+            lines.push(line)
+            line = ""
+        }
+        if line != "" {
+            line.push(" ")
+        }
+        line.push(word)
+    }
+    lines.push(line)
+    lines
+}

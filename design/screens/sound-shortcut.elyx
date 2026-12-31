@@ -1,0 +1,85 @@
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+import "components/toggle-row.elyx" as toggleRows
+import "components/key-chip.elyx" as chips
+
+// The sidebar's Sound row, once for each state of its shortcut.
+shortcutSet = frame {
+  doc: "Set: works in every app. Click the chip to change it.",
+  left: 0px,
+  top: 0px,
+  width: 240px,
+  layout: {stack: {direction: .column, item-gap: 2px}},
+  fill: colorTokens.colors.sidebar,
+  corner-radius: lengthTokens.lengths.radius-row,
+  padding: 12px,
+  children: [sound, note],
+
+  sound = frame : toggleRows.toggleRow {}
+
+  note = frame {
+    width: 100%,
+    display: .none,
+    layout: {stack: {direction: .column}},
+    padding: [0px, 8px, 4px],
+    children: noteText,
+
+    noteText = text {
+      fill: colorTokens.colors.faint,
+      contents: "Esc keeps the old one",
+      font-size: 12
+    }
+  }
+}
+
+shortcutListening = frame : shortcutSet {
+  doc: "Listening: the next keys become the shortcut. Delete removes it.",
+  left: 0px,
+  top: 160px,
+
+  note {
+    display: .visible
+  }
+
+  sound {
+    right {
+      @with-variant(chips.listeningKeyChip)
+      chip {}
+    }
+  }
+}
+
+shortcutTaken = frame : shortcutSet {
+  doc: "Taken: macOS or another app already uses the keys.",
+  left: 0px,
+  top: 320px,
+
+  note {
+    noteText {
+      fill[0].color: colorTokens.colors.red-light,
+      contents: "⌘Space is taken. Try other keys."
+    }
+
+    display: .visible
+  }
+
+  sound {
+    right {
+      @with-variant(chips.listeningKeyChip)
+      chip {}
+    }
+  }
+}
+
+shortcutEmpty = frame : shortcutSet {
+  doc: "No shortcut yet: how a new user sees it.",
+  left: 0px,
+  top: 480px,
+
+  sound {
+    right {
+      @with-variant(chips.emptyKeyChip)
+      chip {}
+    }
+  }
+}

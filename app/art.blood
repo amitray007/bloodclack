@@ -1,0 +1,142 @@
+/// The painted pictures the window shows. They live in the window's image store.
+namespace bloodclack.app
+
+pub struct Art {
+    pub key: ui.ImageId = ui.ImageId.none()
+    pub curtain: ui.ImageId = ui.ImageId.none()
+    pub wave: ui.ImageId = ui.ImageId.none()
+    pub stain: ui.ImageId = ui.ImageId.none()
+    /// Presses take these in turn, so that no two in a row look the same.
+    pub splashes: [ui.ImageId; 2] = [ui.ImageId.none(), ui.ImageId.none()]
+    pub logo: ui.ImageId = ui.ImageId.none()
+    /// The logo again, large enough for the app icon. Only `draw_icon` needs it.
+    pub icon: ui.ImageId = ui.ImageId.none()
+    /// One stain for each switch, as recorded.
+    pub portraits: Vec<ui.ImageId> = []
+    priv sized: Option<Sized> = .None
+    priv mood: Option<Mood> = .None
+    priv wave_number: u64 = 0
+}
+
+/// The panel's own pictures, because each window has its own image store.
+pub struct PanelArt {
+    pub curtain: ui.ImageId = ui.ImageId.none()
+    pub portraits: Vec<ui.ImageId> = []
+    priv mood: Option<Mood> = .None
+}
+
+pub fn PanelArt.portrait(a: PanelArt, i: u64) -> ui.ImageId {
+    portrait_of(a.portraits.view_of(), i)
+}
+
+/// Nothing until the pictures are painted.
+priv fn portrait_of(portraits: [ui.ImageId], i: u64) -> ui.ImageId {
+    if i < portraits.len() { portraits[i] } else { ui.ImageId.none() }
+}
+
+/// What the pictures were painted for.
+@derive(Copy, Eq)
+priv struct Sized {
+    w: f32
+    zoom: f32
+}
+
+/// Heat and weight in steps, because the key and the curtain need no repaint for less.
+@derive(Copy, Eq)
+priv struct Mood {
+    heat: u64
+    weight: u64
+    on: bool
+}
+
+priv const MOOD_STEPS: f32 = 12.0
+/// Enough for a sharp key on a Retina screen in a large window.
+priv const KEY_SCALE: f32 = 3.0
+priv const SCALE: f32 = 2.0
+pub const SPLASHES: u64 = 2
+pub const LOGO_W: f32 = 26.0
+pub const LOGO_H: f32 = LOGO_W * bloodclack.paint.MARK_H / bloodclack.paint.MARK_W
+
+priv fn Mood.of(m: Model) -> Mood {
+    Mood { heat: (m.character.heat * MOOD_STEPS + 0.5).to_u64(), weight: (m.character.weight * MOOD_STEPS + 0.5).to_u64(), on: m.settings.on }
+}
+
+priv fn Mood.blood(mood: Mood) -> bloodclack.paint.Blood {
+    bloodclack.paint.Blood { heat: mood.heat.to_f32() / MOOD_STEPS, wet: mood.on }
+}
+
+/// Paints what is missing or no longer fits the model. Returns true when something changed.
+pub fn Model.refresh_art(mut m: Model, mut win: ui.Window) -> bool needs { ui.WindowHost } {
+    let sized = Sized { w: stage_width(m.window_w), zoom: stage_zoom(stage_height(m.window_h)) }
+    let mood = Mood.of(m)
+    let new_size = m.art.sized != .Some(sized)
+    let new_mood = m.art.mood != .Some(mood)
+    let new_sound = m.art.wave_number != m.wave_number
+    let blood = mood.blood()
+    if m.art.logo.is_none() {
+        m.art.logo = paint_logo(mut win, KEY_SCALE * LOGO_W / bloodclack.paint.MARK_W)
+    }
+    if m.art.portraits.len() != m.characters.len() {
+        m.art.portraits = paint_portraits(mut win, m.characters.view_of())
+    }
+    if new_mood {
+        m.art.key = store(mut win, m.art.key, bloodclack.paint.key_blood(m.character.weight).view_of(), bloodclack.paint.KEY_ART_W, bloodclack.paint.KEY_ART_H, KEY_SCALE, blood)
+    }
+    if new_mood || new_size {
+        m.art.curtain = store(mut win, m.art.curtain, bloodclack.paint.curtain_blood(sized.w).view_of(), sized.w, bloodclack.paint.CURTAIN_H, SCALE, blood)
+    }
+    if new_mood || new_sound {
+        m.art.stain = paint_stain(mut win, m.art.stain, m.character, SCALE, blood)
+        for i in 0..SPLASHES {
+            m.art.splashes[i] = store(mut win, m.art.splashes[i], bloodclack.paint.splash_blood(m.character, i).view_of(), bloodclack.paint.SPLASH_SIZE, bloodclack.paint.SPLASH_SIZE, SCALE, blood)
+        }
+    }
+    if new_mood || new_sound || new_size {
+        let flows = bloodclack.paint.wave_blood(m.down_wave.view_of(), m.up_wave.view_of(), sized.w, WAVE_H * sized.zoom, WAVE_GAP * sized.zoom, WAVE_MARGIN)
+        m.art.wave = store(mut win, m.art.wave, flows.view_of(), sized.w, WAVE_H * sized.zoom, SCALE, blood)
+    }
+    m.art.sized = .Some(sized)
+    m.art.mood = .Some(mood)
+    m.art.wave_number = m.wave_number
+    new_size || new_mood || new_sound
+}
+
+/// Paints the panel's pictures. Returns true when something changed.
+pub fn Model.refresh_panel_art(mut m: Model, mut win: ui.Window) -> bool needs { ui.WindowHost } {
+    let mood = Mood.of(m)
+    let new_portraits = m.panel_art.portraits.len() != m.characters.len()
+    let new_mood = m.panel_art.mood != .Some(mood)
+    if new_portraits {
+        m.panel_art.portraits = paint_portraits(mut win, m.characters.view_of())
+    }
+    if new_mood {
+        m.panel_art.curtain = store(mut win, m.panel_art.curtain, bloodclack.paint.curtain_blood(PANEL_W).view_of(), PANEL_W, PANEL_CURTAIN_H, SCALE, mood.blood())
+        m.panel_art.mood = .Some(mood)
+    }
+    new_portraits || new_mood
+}
+
+/// Paints the picture for `draw_icon`, `scale` pixels for each point of the mark.
+pub fn Model.refresh_icon_art(mut m: Model, mut win: ui.Window, scale: f32) needs { ui.WindowHost } {
+    if m.art.icon.is_none() {
+        m.art.icon = paint_logo(mut win, scale)
+    }
+}
+
+priv fn paint_logo(mut win: ui.Window, scale: f32) -> ui.ImageId needs { ui.WindowHost } {
+    let p = bloodclack.paint.paint_mark(scale, bloodclack.paint.Blood { heat: 0.75 })
+    win.upload_image(p.rgba.view_of(), p.w, p.h)
+}
+
+priv fn paint_portraits(mut win: ui.Window, characters: [bloodclack.paint.Character]) -> Vec<ui.ImageId> needs { ui.WindowHost } {
+    [paint_stain(mut win, ui.ImageId.none(), c, 1.0, bloodclack.paint.Blood { heat: c.heat }) for c in characters]
+}
+
+priv fn paint_stain(mut win: ui.Window, old: ui.ImageId, c: bloodclack.paint.Character, scale: f32, blood: bloodclack.paint.Blood) -> ui.ImageId needs { ui.WindowHost } {
+    store(mut win, old, bloodclack.paint.stain_blood(c).view_of(), bloodclack.paint.STAIN_SIZE, bloodclack.paint.STAIN_SIZE, scale, blood)
+}
+
+priv fn store(mut win: ui.Window, old: ui.ImageId, flows: [bloodclack.paint.Flow], w: f32, h: f32, scale: f32, blood: bloodclack.paint.Blood) -> ui.ImageId needs { ui.WindowHost } {
+    let p = bloodclack.paint.paint_liquid(flows, w, h, scale, blood)
+    win.replace_image(old, p.rgba.view_of(), p.w, p.h)
+}

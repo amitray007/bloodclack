@@ -1,0 +1,50 @@
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+import "components/swatch.elyx" as swatches
+
+@variants(pickedSwitchRow)
+export switchRow = frame {
+  left: 0px,
+  top: 0px,
+  width: 216px,
+  height: 52px,
+  layout: {stack: {align-items: .center, item-gap: 10px}},
+  corner-radius: lengthTokens.lengths.radius-row,
+  padding: [4px, 12px, 4px, 4px],
+  children: [housing, words],
+
+  housing = frame : swatches.swatch {}
+
+  words = frame {
+    layout: {stack: {direction: .column, item-gap: 2px}},
+    children: [title, made],
+
+    title = text {
+      fill: colorTokens.colors.muted,
+      contents: "Creamy",
+      font-size: 14,
+      font-style: "SemiBold"
+    }
+
+    made = text {
+      fill: colorTokens.colors.faint,
+      contents: "Gateron Yellow, lubed",
+      font-size: 12
+    }
+  }
+}
+
+export pickedSwitchRow = frame : switchRow {
+  top: 120px,
+  fill[0].color: colorTokens.colors.raised,
+
+  words {
+    title {
+      fill[0].color: colorTokens.colors.ink
+    }
+  }
+
+  housing {
+    border[0].color: colorTokens.colors.red
+  }
+}

@@ -1,0 +1,148 @@
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+import "blocks/app-window.elyx" as windows
+import "components/button.elyx" as buttons
+
+shareSwitch = frame {
+  doc: "Share opens this sheet. Text goes out by copy and comes in by paste; the app never uses the network.",
+  left: 0px,
+  top: 0px,
+  width: 960px,
+  height: 640px,
+  corner-radius: lengthTokens.lengths.radius-window,
+  overflow: .clip,
+  children: [behind, dim, sheet],
+
+  behind = frame : windows.appWindow {
+    left: 0px,
+    top: 0px
+  }
+
+  dim = frame {
+    left: 0px,
+    top: 0px,
+    width: 960px,
+    height: 640px,
+    fill: #050405b8
+  }
+
+  sheet = frame {
+    left: 260px,
+    top: 142px,
+    width: 440px,
+    layout: {stack: {direction: .column, item-gap: 20px}},
+    fill: {
+      linear-gradient: {
+        angle: 180deg,
+        stops: [
+          stop(0%, colorTokens.colors.card),
+          stop(100%, colorTokens.colors.card-low)
+        ]
+      }
+    },
+    border: colorTokens.colors.line,
+    shadow: {
+      drop-shadow: {
+        color: #00000099,
+        offset: point(0px, 24px),
+        blur-radius: 60px
+      }
+    },
+    corner-radius: lengthTokens.lengths.radius-card,
+    padding: 24px,
+    children: [send, rule, receive, close],
+
+    send = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 8px}},
+      children: [title, why, box],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Share this sound",
+        font-size: 18,
+        font-style: "Bold"
+      }
+
+      why = text {
+        width: 100%,
+        fill: colorTokens.colors.muted,
+        contents: "Send this text to a friend. It holds settings, not audio.",
+        font-size: 13,
+        line-height: 1.4
+      }
+
+      box = frame {
+        width: 100%,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        fill: colorTokens.colors.well,
+        border: colorTokens.colors.line,
+        corner-radius: lengthTokens.lengths.radius-row,
+        padding: [8px, 8px, 8px, 12px],
+        children: [code, copy],
+
+        code = text {
+          fill: colorTokens.colors.ink,
+          contents: "bloodclack thock soft\ntone-30 force+60 pitch-1.5",
+          font-size: 12,
+          font-family: "Menlo",
+          line-height: 1.5
+        }
+
+        copy = frame : buttons.primaryButton {}
+      }
+    }
+
+    rule = frame {
+      width: 100%,
+      height: 1px,
+      fill: colorTokens.colors.line
+    }
+
+    receive = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 8px}},
+      children: [title, box],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Got one from a friend?",
+        font-size: 14,
+        font-style: "SemiBold"
+      }
+
+      box = frame {
+        doc: "Use stays dim until the text names a switch. A pasted sound replaces the dials; Reset brings the recording back.",
+        width: 100%,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        fill: colorTokens.colors.well,
+        border: colorTokens.colors.line,
+        corner-radius: lengthTokens.lengths.radius-row,
+        padding: [8px, 8px, 8px, 12px],
+        children: [hint, load],
+
+        hint = text {
+          fill: colorTokens.colors.faint,
+          contents: "Paste the text here",
+          font-size: 13
+        }
+
+        load = frame : buttons.button {
+          opacity: 0.5,
+
+          label {
+            contents: "Use"
+          }
+        }
+      }
+    }
+
+    close = frame : buttons.button {
+      width: 100%,
+
+      label {
+        contents: "Done"
+      }
+    }
+  }
+}

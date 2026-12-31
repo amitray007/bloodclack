@@ -1,0 +1,41 @@
+import "tokens/colors.elyx" as colorTokens
+
+// A keyboard shortcut, shown on the control it works on. Click it to change the keys.
+@variants(emptyKeyChip, listeningKeyChip)
+export keyChip = frame {
+  left: 0px,
+  top: 0px,
+  height: 22px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: colorTokens.colors.raised,
+  border: colorTokens.colors.edge,
+  corner-radius: 6px,
+  padding: [0px, 7px],
+  children: keys,
+
+  keys = text {
+    fill: colorTokens.colors.muted,
+    contents: "⌃⌥S",
+    font-size: 12,
+    font-style: "Medium"
+  }
+}
+
+export emptyKeyChip = frame : keyChip {
+  top: 70px,
+  fill[0].color: colorTokens.colors.sidebar,
+
+  keys {
+    contents: "Add shortcut"
+  }
+}
+
+export listeningKeyChip = frame : keyChip {
+  top: 140px,
+  border[0].color: colorTokens.colors.red,
+
+  keys {
+    fill[0].color: colorTokens.colors.ink,
+    contents: "Press keys"
+  }
+}

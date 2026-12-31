@@ -1,0 +1,77 @@
+namespace bloodclack.engine
+
+priv fn test_energy(xs: [f32]) -> f32 {
+    let sum: f32 = 0.0
+    for x in xs {
+        sum += x * x
+    }
+    sum
+}
+
+priv fn gain_at(hz: f32, shape: Shape) -> f32 {
+    let press = test_press(hz, 0.5)
+    std.f32.sqrt(test_energy(shape_press(press.view_of(), shape, 48000).view_of()) / test_energy(press.view_of()))
+}
+
+test "the default shape returns the recording unchanged" {
+    let press = test_press(1000.0, 0.5)
+    assert shape_press(press.view_of(), Shape {}, 48000) == press
+}
+
+test "tone moves treble and bass in opposite directions" {
+    assert gain_at(8000.0, Shape { tone: 1.0 }) > 2.0
+    assert gain_at(150.0, Shape { tone: 1.0 }) < 0.5
+    assert gain_at(8000.0, Shape { tone: -1.0 }) < 0.5
+    assert gain_at(150.0, Shape { tone: -1.0 }) > 2.0
+}
+
+test "a harder press is louder, and more so in the treble" {
+    let low = gain_at(200.0, Shape { force: 1.0 })
+    let high = gain_at(9000.0, Shape { force: 1.0 })
+    assert low > 1.8
+    assert high > 1.4 * low
+    assert gain_at(1000.0, Shape { force: 0.0 }) < 0.6
+}
+
+test "an octave up halves the length" {
+    let press = test_press(1000.0, 0.5)
+    let up = shape_press(press.view_of(), Shape { pitch: 12.0 }, 48000)
+    assert up.len() >= 2399 && up.len() <= 2400
+}
+
+test "soft plastic keeps the length and dies away sooner" {
+    let press = test_press(1000.0, 0.5)
+    let soft = shape_press(press.view_of(), Shape { material: .SoftPlastic }, 48000)
+    assert soft.len() == press.len()
+    assert test_energy(soft.slice(2400, 4800).view_of()) < 0.1 * test_energy(press.slice(2400, 4800).view_of())
+}
+
+test "every extreme setting stays finite" {
+    let press = test_press(1000.0, 0.5)
+    for material in [Material.AsRecorded, Material.SoftPlastic] {
+        for end in [-1.0f32, 1.0] {
+            let shape = Shape { material, tone: end, force: end, pitch: 12.0 * end }
+            let all_finite = shape_press(press.view_of(), shape, 48000).view_of().all { x => std.f32.is_finite(x) }
+            assert all_finite
+        }
+    }
+}
+
+test "the same seed varies a press the same way and another seed differently" {
+    let press = test_press(1000.0, 0.5)
+    let a = shape_press(press.view_of(), Shape {}.varied(11), 48000)
+    let b = shape_press(press.view_of(), Shape {}.varied(11), 48000)
+    let c = shape_press(press.view_of(), Shape {}.varied(12), 48000)
+    assert a == b
+    assert a != c
+}
+
+test "the peak ceiling turns loud presses down and leaves quiet ones alone" {
+    let loud = test_press(1000.0, 2.0)
+    hold_peak(mut loud, 0.6)
+    let peak = peak_after(loud.view_of(), 0, loud.len())
+    assert peak > 0.599 && peak < 0.601
+    let quiet = test_press(1000.0, 0.3)
+    hold_peak(mut quiet, 0.6)
+    assert quiet == test_press(1000.0, 0.3)
+}

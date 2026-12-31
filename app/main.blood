@@ -1,0 +1,260 @@
+/// The Mac app: runs the window and passes prepared presses to the bridge.
+namespace bloodclack.app
+
+priv const PRESSES: u64 = 16
+priv const SAVE_DELAY_MS: i64 = 400
+/// About how long a finger holds a key.
+priv const PREVIEW_MS: i64 = 90
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
+    provide { std.sys.Host, ui.WindowHost, bloodclack.bridge.Mac } {
+        if !bloodclack.bridge.Mac.start() {
+            std.sys.Stdio.eprintln("bloodclack: no sound output")
+        }
+        let packs = std.path.join(resources()?, "switches")
+        let sources = bloodclack.library.sources()
+        let files = [s.file.clone() for s in sources]
+        let banks: Vec<bloodclack.engine.Bank> = []
+        for file in files {
+            banks.push(bloodclack.library.read_pack(packs, file)?)
+        }
+        let folder = settings_folder()
+        let model = Model { settings: read_settings(folder, files.view_of()), switches: sources }
+        model.characters = [character_of(b, bloodclack.engine.Shape {}) for b in banks]
+        model.hears_keys = bloodclack.bridge.Mac.listen()
+        send_presses(banks[model.settings.switch], mut model)
+        send_output(model.settings)
+        if !bloodclack.bridge.Mac.use_shortcut(model.settings.shortcut) {
+            std.sys.Stdio.eprintln("bloodclack: another app holds the shortcut")
+        }
+        model.shortcut_name = name_of(model.settings.shortcut)
+
+        let runner = ui.app.Runner.open<Pane, Msg>()
+        defer runner.close()
+        runner.set_quit_policy(.Explicit)
+        let menu_shows: Option<bool> = .None
+        while runner.next(
+            mut model,
+            |m: Model, mut sh: ui.app.Shell<Pane, Msg>| {
+                sh.window_with(Pane.Window, "Bloodclack", window(m.window_open))
+                sh.on_close(.CloseWindow)
+                sh.on_change { info => Msg.Resized(info.w, info.h) }
+                if m.panel.made {
+                    sh.window_with(Pane.Panel, "Bloodclack panel", panel_window(m.panel))
+                }
+                sh.on_quit(.Quit)
+                sh.fd(bloodclack.bridge.Mac.news_fd(), .News)
+                if !m.hears_keys {
+                    sh.every("access", std.time.millis(1000), .CheckAccess)
+                }
+            },
+            |pane: Pane, m: Model, mut v: ui.View<Msg>| {
+                match pane {
+                    Pane.Window => draw(m, mut v)
+                    Pane.Panel => draw_panel(m, mut v)
+                }
+            },
+            |mut m: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>| {
+                let before = m.settings
+                let was_open = m.window_open
+                let was_recording = m.recording
+                let panel_was_open = m.panel.open
+                m.apply(msg)
+                match msg {
+                    Msg.Preview => {
+                        bloodclack.bridge.Mac.play(0)
+                        cmds.after(std.time.millis(PREVIEW_MS), .PreviewUp)
+                    }
+                    Msg.PreviewUp => bloodclack.bridge.Mac.play(1)
+                    Msg.AskAccess => bloodclack.bridge.Mac.ask_key_access()
+                    Msg.CheckAccess => m.hears_keys = bloodclack.bridge.Mac.listen()
+                    Msg.News => take_news(mut m, mut cmds)
+                    Msg.CopyShare => bloodclack.bridge.Mac.copy_text(std.bytes.of_str(share_text(m.settings, m.switches.view_of())).view_of())
+                    Msg.PasteShare => m.take_share(copied_text() ?? "")
+                    // The window may be open behind other apps.
+                    Msg.ShowWindow => bloodclack.bridge.Mac.set_window_open(true)
+                    Msg.Save => write_settings(folder, m.settings, files.view_of())
+                    Msg.Quit => {
+                        write_settings(folder, m.settings, files.view_of())
+                        cmds.quit()
+                    }
+                    _ => {}
+                }
+                if m.settings != before {
+                    if needs_new_presses(before, m.settings) {
+                        send_presses(banks[m.settings.switch], mut m)
+                    }
+                    send_output(m.settings)
+                    cmds.after(std.time.millis(SAVE_DELAY_MS), .Save)
+                }
+                if m.recording != was_recording {
+                    bloodclack.bridge.Mac.record_shortcut(m.recording)
+                    if !m.recording {
+                        let _ = bloodclack.bridge.Mac.use_shortcut(m.settings.shortcut)
+                    }
+                }
+                if m.panel.open != panel_was_open {
+                    bloodclack.bridge.Mac.watch_outside_panel(m.panel.open)
+                }
+                if m.window_open != was_open {
+                    bloodclack.bridge.Mac.set_window_open(m.window_open)
+                }
+            },
+        ) {
+            let painted = false
+            let _ = runner.with_window(Pane.Window) { mut win => painted = model.refresh_art(mut win) }
+            if model.panel.open {
+                let _ = runner.with_window(Pane.Panel) { mut win => painted = model.refresh_panel_art(mut win) || painted }
+            }
+            if painted {
+                runner.invalidate_others(std.u64.MAX)
+            }
+            if menu_shows != .Some(model.settings.on) {
+                bloodclack.bridge.Mac.show_menu(model.settings.on)
+                menu_shows = .Some(model.settings.on)
+            }
+        }
+        0
+    }
+}
+
+priv fn window(visible: bool) -> ui.app.WindowSpec {
+    let size = ui.Size { w: WINDOW_W, h: WINDOW_H }
+    ui.app.WindowSpec { kind: .Standard { initial_size: size, min: .Some(size), close: .Ask, visible } }
+}
+
+/// A borderless window that floats over all apps and leaves the user's app active.
+priv fn panel_window(p: Panel) -> ui.app.WindowSpec {
+    let size = ui.Size { w: PANEL_W + 2.0 * PANEL_MARGIN, h: PANEL_H + 2.0 * PANEL_MARGIN }
+    ui.app.WindowSpec { kind: .OverlayHud { size, origin: .Some(ui.app.Point.new(p.x, p.y)), visible: p.open } }
+}
+
+priv fn toggle_panel(mut m: Model) needs { bloodclack.bridge.Mac } {
+    if m.panel.open {
+        m.panel.open = false
+        return
+    }
+    let place: [f32; 2] = [0.0, 0.0]
+    bloodclack.bridge.Mac.panel_place(PANEL_W, PANEL_H, PANEL_MARGIN, mut place)
+    m.open_panel(place[0], place[1])
+}
+
+priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridge.Mac } {
+    let news = bloodclack.bridge.Mac.take_news()
+    m.move_key(news & bloodclack.bridge.KEY_IS_DOWN != 0)
+    if news & bloodclack.bridge.COMMAND_TOGGLE != 0 {
+        m.apply(.Toggle)
+    }
+    if news & bloodclack.bridge.COMMAND_SHOW != 0 {
+        cmds.send(.ShowWindow)
+    }
+    if news & bloodclack.bridge.PANEL_CLICKED != 0 {
+        toggle_panel(mut m)
+    }
+    if news & bloodclack.bridge.PANEL_LEFT != 0 {
+        m.panel.open = false
+    }
+    if news & bloodclack.bridge.COMMAND_QUIT != 0 {
+        cmds.send(.Quit)
+    }
+    if news & bloodclack.bridge.SHORTCUT_KEPT != 0 {
+        m.recording = false
+    }
+    if m.recording && news & bloodclack.bridge.SHORTCUT_PICKED != 0 {
+        pick_shortcut(mut m, bloodclack.bridge.Mac.picked_shortcut())
+    }
+    if m.recording && news & bloodclack.bridge.SHORTCUT_REMOVED != 0 {
+        set_shortcut(mut m, NO_SHORTCUT)
+    }
+}
+
+/// Takes the shortcut into use, or keeps listening and says why not.
+priv fn pick_shortcut(mut m: Model, shortcut: u32) needs { bloodclack.bridge.Mac } {
+    if !is_safe_shortcut(shortcut) {
+        m.refusal = .Some(.TooPlain)
+        return
+    }
+    if !bloodclack.bridge.Mac.use_shortcut(shortcut) {
+        m.refusal = .Some(.Taken)
+        return
+    }
+    set_shortcut(mut m, shortcut)
+}
+
+priv fn set_shortcut(mut m: Model, shortcut: u32) needs { bloodclack.bridge.Mac } {
+    m.settings.shortcut = shortcut
+    m.shortcut_name = name_of(shortcut)
+    m.recording = false
+}
+
+priv fn name_of(shortcut: u32) -> str needs { bloodclack.bridge.Mac } {
+    if shortcut == NO_SHORTCUT {
+        return ""
+    }
+    let room: Vec<u8> = Vec.filled(32, 0)
+    let n = bloodclack.bridge.Mac.key_name(shortcut, mut room)
+    let key = try { std.text.from_utf8_slice(room.slice(0, n.to_u64()).view_of())? } catch { std.Malformed { .. } => "?" }
+    shortcut_text(shortcut, key)
+}
+
+priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodclack.bridge.Mac } {
+    let downs = prepare(bank.downs.view_of(), m.settings.shape(), PRESSES, CEILING)
+    let ups = prepare(bank.ups.view_of(), m.settings.shape(), PRESSES, CEILING)
+    bloodclack.bridge.Mac.begin_presses()
+    for press in downs {
+        bloodclack.bridge.Mac.add_press(0, press.view_of())
+    }
+    for press in ups {
+        bloodclack.bridge.Mac.add_press(1, press.view_of())
+    }
+    bloodclack.bridge.Mac.use_presses()
+    m.show_sound(bank, downs.view_of(), ups.view_of())
+}
+
+priv fn send_output(s: Settings) needs { bloodclack.bridge.Mac } {
+    bloodclack.bridge.Mac.set_output(s.on, s.gain(), s.width)
+    bloodclack.bridge.Mac.set_mouse(s.mouse)
+}
+
+/// The clipboard's text. It is read only when the user clicks Paste.
+priv fn copied_text() -> Option<str> needs { bloodclack.bridge.Mac } {
+    let room: Vec<u8> = Vec.filled(4096, 0)
+    let n = bloodclack.bridge.Mac.copied_text(mut room)
+    try { .Some(std.text.from_utf8_slice(room.slice(0, n.to_u64()).view_of())?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn resources() -> str needs { bloodclack.bridge.Mac } fails { std.Malformed } {
+    let room: Vec<u8> = Vec.filled(1024, 0)
+    let n = bloodclack.bridge.Mac.resources(mut room)
+    std.text.from_utf8_slice(room.slice(0, n.to_u64()).view_of())?
+}
+
+priv fn settings_folder() -> str needs { std.sys.Env } {
+    let home = std.os.env("HOME") ?? "/tmp"
+    std.path.join(home, "Library/Application Support/Bloodclack")
+}
+
+/// The first run has no file, so a missing one is normal.
+priv fn read_settings(folder: str, files: [str]) -> Settings needs { std.sys.Fs, std.sys.Stdio } {
+    let path = std.path.join(folder, "settings.txt")
+    try {
+        if std.sys.Fs.exists(path)? { Settings.from_text(std.sys.Fs.read_text(path)?, files) } else { Settings {} }
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("bloodclack: settings not read: $kind")
+            Settings {}
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("bloodclack: settings are not text")
+            Settings {}
+        }
+    }
+}
+
+/// A failed save costs only the choice, so the app keeps running and says so.
+priv fn write_settings(folder: str, s: Settings, files: [str]) needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.write_text(std.path.join(folder, "settings.txt"), s.to_text(files))?
+    } catch { e => std.sys.Stdio.eprintln("bloodclack: settings not saved: $e") }
+}

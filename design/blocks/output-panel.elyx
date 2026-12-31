@@ -1,0 +1,61 @@
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+import "components/tube.elyx" as tubes
+
+export outputPanel = frame {
+  width: 236px,
+  height: 244px,
+  layout: {stack: {direction: .column, item-gap: 28px}},
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [
+        stop(0%, colorTokens.colors.card),
+        stop(100%, colorTokens.colors.card-low)
+      ]
+    }
+  },
+  border: colorTokens.colors.line,
+  corner-radius: lengthTokens.lengths.radius-card,
+  padding: 16px,
+  children: [top, volume, stereo],
+
+  top = frame {
+    height: 30px,
+    layout: {stack: {align-items: .center}},
+    children: caption,
+
+    caption = text {
+      fill: colorTokens.colors.muted,
+      contents: "Output",
+      font-size: 13,
+      font-style: "Medium"
+    }
+  }
+
+  volume = frame : tubes.tube {}
+
+  stereo = frame : tubes.tube {
+    glassRow {
+      bead {
+        left: 66px
+      }
+
+      glass {
+        blood {
+          width: 36%
+        }
+      }
+    }
+
+    words {
+      label {
+        contents: "Stereo width"
+      }
+
+      amount {
+        contents: "35%"
+      }
+    }
+  }
+}

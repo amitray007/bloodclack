@@ -1,0 +1,51 @@
+/// Turns what the engine hears into the look of a switch's blood, and into its blood type.
+namespace bloodclack.app
+
+priv const DARKEST_HZ: f32 = 500.0
+priv const BRIGHTEST_HZ: f32 = 3000.0
+/// Between the dark and the bright recordings of the library.
+priv const POSITIVE_HZ: f32 = 1500.0
+priv const LONGEST_RING_MS: f32 = 45.0
+
+/// The look of a switch in one shape. It listens to every recorded press, because one press
+/// alone can sound brighter or darker than the switch does.
+pub fn character_of(bank: bloodclack.engine.Bank, shape: bloodclack.engine.Shape) -> bloodclack.paint.Character {
+    let press = heard(bank.downs.view_of(), shape)
+    let release = heard(bank.ups.view_of(), shape)
+    bloodclack.paint.Character {
+        heat: heat_of(press.brightness_hz)
+        weight: audio.clamp_f32(press.ring_ms / LONGEST_RING_MS, 0.0, 1.0)
+        strength: std.f32.sqrt(audio.clamp_f32(press.peak / CEILING, 0.0, 1.0))
+        press: press.bands
+        release: release.bands
+    }
+}
+
+priv fn heard(presses: [Vec<f32>], shape: bloodclack.engine.Shape) -> bloodclack.engine.Voice {
+    let shaped = [bloodclack.engine.shape_press(p.view_of(), shape, bloodclack.library.SAMPLE_RATE) for p in presses]
+    bloodclack.engine.listen(shaped.view_of(), bloodclack.library.SAMPLE_RATE)
+}
+
+priv fn heat_of(hz: f32) -> f32 {
+    audio.clamp_f32(std.f32.ln(hz / DARKEST_HZ) / std.f32.ln(BRIGHTEST_HZ / DARKEST_HZ), 0.0, 1.0)
+}
+
+/// The kind of switch, and + for a bright sound or - for a dark one.
+pub fn blood_type(kind: bloodclack.library.Kind, c: bloodclack.paint.Character) -> str {
+    let sign = if c.heat >= heat_of(POSITIVE_HZ) { "+" } else { "\u{2212}" }
+    "${letter(kind)}$sign"
+}
+
+pub fn spoken_type(kind: bloodclack.library.Kind, c: bloodclack.paint.Character) -> str {
+    "blood type ${letter(kind)} ${if c.heat >= heat_of(POSITIVE_HZ) { "positive" } else { "negative" }}"
+}
+
+/// As in medicine, O is the type in which nothing was found: the author names no switch.
+priv fn letter(kind: bloodclack.library.Kind) -> str {
+    match kind {
+        bloodclack.library.Kind.Linear => "L"
+        bloodclack.library.Kind.Tactile => "T"
+        bloodclack.library.Kind.Clicky => "C"
+        bloodclack.library.Kind.Unnamed => "O"
+    }
+}

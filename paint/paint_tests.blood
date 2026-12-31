@@ -1,0 +1,121 @@
+namespace bloodclack.paint
+
+priv fn alpha_at(p: Picture, x: u64, y: u64) -> u8 {
+    p.rgba[(y * p.w + x) * 4 + 3]
+}
+
+priv fn at(d: f32) -> Near {
+    Near { d, r: 4.0 }
+}
+
+test "the side of a drop touches its round end without a corner" {
+    let f = Flow { x0: 0.0, y0: -20.0, r0: 1.0, x1: 0.0, y1: 0.0, r1: 10.0 }
+    // The widest place of the round end is on the outline, and so is its lowest point.
+    assert std.f32.abs(distance_to(f, 0.0, 10.0).d) < 0.001
+    // The cone leaves the circle above the middle, so the circle is whole there.
+    assert std.f32.abs(distance_to(f, 10.0, 0.0).d) < 0.001
+    assert distance_to(f, 0.0, -20.0).d < 0.0
+}
+
+test "a bent strand is no thicker at its joints" {
+    let one = paint_liquid([Flow { x0: 5.0, y0: 20.0, r0: 3.0, x1: 35.0, y1: 20.0, r1: 3.0 }], 40.0, 40.0, 2.0, Blood {})
+    let two = paint_liquid([
+        Flow { x0: 5.0, y0: 20.0, r0: 3.0, x1: 20.0, y1: 20.0, r1: 3.0, strand: 1 }
+        Flow { x0: 20.0, y0: 20.0, r0: 3.0, x1: 35.0, y1: 20.0, r1: 3.0, strand: 1 }
+    ], 40.0, 40.0, 2.0, Blood {})
+    for y in 0..one.h {
+        assert alpha_at(one, 40, y) == alpha_at(two, 40, y)
+    }
+}
+
+test "a bead covers its inside, casts a shadow below and leaves the far corner empty" {
+    let p = paint_liquid([bead(20.0, 20.0, 8.0)], 40.0, 44.0, 2.0, Blood {})
+    assert p.w == 80
+    assert p.h == 88
+    assert p.rgba.len() == 80 * 88 * 4
+    assert alpha_at(p, 40, 40) == 255
+    assert alpha_at(p, 0, 0) == 0
+    let below = alpha_at(p, 42, 60)
+    assert below > 0
+    assert below < 255
+    // The shadow has no colour of its own.
+    assert p.rgba[(60 * p.w + 42) * 4] == 0
+}
+
+test "wet blood is redder than dry blood, and shines" {
+    let sum = [0u64, 0]
+    let top = [0u8, 0]
+    for i in 0..2 {
+        let p = paint_liquid([bead(20.0, 20.0, 12.0)], 40.0, 40.0, 2.0, Blood { wet: i == 0 })
+        for n in 0..(p.w * p.h) {
+            sum[i] += p.rgba[n * 4].to_u64()
+            top[i] = std.num.max(top[i], p.rgba[n * 4 + 1])
+        }
+    }
+    assert sum[0] > 2 * sum[1]
+    // Green only gets bright in the white glint.
+    assert top[0] > 180
+    assert top[1] < 100
+}
+
+test "a socket goes through the liquid to the ground and nowhere else" {
+    let socket = Socket { x: 30.0, y: 30.0, arm: 10.0, half: 3.0 }
+    let whole = paint_liquid([bead(30.0, 30.0, 22.0)], 60.0, 60.0, 2.0, Blood {})
+    let pressed = paint_pressed([bead(30.0, 30.0, 22.0)], .Some(socket), 60.0, 60.0, 2.0, Blood {})
+    // Along an arm, then between two arms.
+    for (x, y) in [(60u64, 60u64), (76, 60), (60, 44)] {
+        assert alpha_at(whole, x, y) == 255
+        assert alpha_at(pressed, x, y) < 255
+    }
+    assert alpha_at(pressed, 76, 76) == 255
+    assert alpha_at(pressed, 90, 60) == 255
+}
+
+test "near shapes melt together and far ones do not" {
+    assert melt(at(1.0), at(1.0)).d < 1.0
+    assert melt(at(1.0), at(50.0)).d == 1.0
+    assert std.f32.abs(melt(at(2.0), at(3.0)).d - melt(at(3.0), at(2.0)).d) < 0.0001
+}
+
+test "each tone shapes its own part of the stain" {
+    let quiet: Vec<f32> = Vec.filled(9, 0.0)
+    let low = quiet.clone()
+    low[0] = 1.0
+    let high = quiet.clone()
+    high[8] = 1.0
+    let middle = STAIN_SIZE * 0.5
+    let (hangs, stands) = (0.0f32, STAIN_SIZE)
+    for f in stain_blood(Character { press: low.clone(), release: quiet.clone() }) {
+        hangs = std.f32.max(hangs, f.y1)
+        assert f.y1 > middle - 25.0
+    }
+    for f in stain_blood(Character { press: quiet.clone(), release: high.clone() }) {
+        stands = std.f32.min(stands, f.y1)
+        assert f.y1 < middle + 25.0
+    }
+    assert hangs > middle + 45.0
+    assert stands < middle - 45.0
+}
+
+test "the loudest stain and splash stay inside their pictures" {
+    let all: Vec<f32> = Vec.filled(9, 1.0)
+    let c = Character { heat: 0.0, weight: 1.0, press: all.clone(), release: all.clone() }
+    for (flows, size) in [(stain_blood(c), STAIN_SIZE), (splash_blood(c, 0), SPLASH_SIZE), (splash_blood(c, 1), SPLASH_SIZE)] {
+        for f in flows {
+            assert std.f32.min(f.x1, f.y1) - f.r1 > 0.0
+            assert std.f32.max(f.x1, f.y1) + f.r1 < size
+        }
+    }
+    assert splash_blood(Character {}, 0).is_empty()
+}
+
+test "runs stay short under the headline and the buttons at any width" {
+    for w in [680.0f32, 1040.0, 1600.0] {
+        for f in curtain_blood(w) {
+            if f.x1 < 320.0 || f.x1 > w - 190.0 {
+                assert f.y1 <= 12.0
+            }
+            assert f.y1 + f.r1 < CURTAIN_H
+        }
+    }
+}

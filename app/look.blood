@@ -1,0 +1,64 @@
+/// Colours, type and shared surfaces. Red is the only accent; stem colours are facts, not decoration.
+namespace bloodclack.app
+
+priv const MODE: ui.tokens.Theme = .Dark
+priv const RADIUS: f32 = 16.0
+
+pub struct Look {
+    pub bg: ui.Color
+    pub sidebar: ui.Color
+    pub card: ui.Color
+    pub card_low: ui.Color
+    pub raised: ui.Color
+    pub line: ui.Color
+    pub text: ui.Color
+    pub muted: ui.Color
+    pub faint: ui.Color
+    pub red: ui.Color
+    pub red_light: ui.Color
+    pub red_dark: ui.Color
+    pub red_deep: ui.Color
+}
+
+pub fn look() -> Look {
+    Look {
+        bg: rgb(0x0c0b0d)
+        sidebar: rgb(0x131115)
+        card: rgb(0x1d1a1f)
+        card_low: rgb(0x151317)
+        raised: rgb(0x29252c)
+        line: rgb(0x322d35)
+        text: rgb(0xf6f2f4)
+        muted: rgb(0xb0a7ad)
+        faint: rgb(0x8f868c)
+        red: rgb(0xdc2626)
+        red_light: rgb(0xf25555)
+        red_dark: rgb(0x991b1b)
+        red_deep: rgb(0x4c0d10)
+    }
+}
+
+pub fn rgb(hex: u32) -> ui.Color {
+    ui.Color.from_rgb(hex, 1.0)
+}
+
+priv fn ink(color: ui.Color, size: f32, face: u8) -> ui.Style {
+    ui.Style { color: .Some(color), font: ui.Font.sized(size, face) }
+}
+
+/// A panel lit from above.
+priv fn panel(pad: ui.Insets) -> ui.Style {
+    let k = look()
+    ui.Style {
+        gradient: .Some(ui.Gradient { from: k.card, to: k.card_low, vertical: true })
+        radius: RADIUS
+        border_w: 1.0
+        border: .Some(k.line)
+        pad
+    }
+}
+
+priv fn caption(mut v: ui.View<Msg>, text: str) {
+    let quiet = v.style(ink(look().muted, 13.0, ui.FACE_MEDIUM))
+    v.text("caption", text, quiet)
+}

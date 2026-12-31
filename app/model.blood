@@ -1,0 +1,193 @@
+/// The app's state and what each message does to it. Pure; `main.blood` talks to macOS.
+namespace bloodclack.app
+
+@derive(Copy, Eq)
+pub enum Msg {
+    Toggle
+    PickSwitch(u64)
+    PickPlastic(bool)
+    Tone(f32)
+    Force(f32)
+    Pitch(f32)
+    Volume(f32)
+    Width(f32)
+    ToggleMouse
+    /// Starts to listen for a new shortcut, or stops and keeps the old one.
+    RecordShortcut
+    Reset
+    /// The on-screen key was clicked; it comes up again by itself.
+    Preview
+    PreviewUp
+    AskAccess
+    /// Time to see whether the user has allowed key access.
+    CheckAccess
+    /// The bridge has news: a key moved or a menu item was picked.
+    News
+    CloseWindow
+    ShowWindow
+    OpenShare
+    CloseShare
+    CopyShare
+    /// Reads a shared sound from the clipboard.
+    PasteShare
+    Resized(f32, f32)
+    Save
+    Quit
+}
+
+pub struct Model {
+    pub settings: Settings
+    pub switches: Vec<bloodclack.library.Source>
+    /// How each switch sounds as recorded, and how the picked one sounds now.
+    pub characters: Vec<bloodclack.paint.Character> = []
+    pub character: bloodclack.paint.Character = bloodclack.paint.Character {}
+    /// Outlines of the press and the release as they sound now, for the stage.
+    pub down_wave: Vec<f32> = []
+    pub up_wave: Vec<f32> = []
+    /// Changes with every new pair of waves, so the art knows when to repaint.
+    pub wave_number: u64 = 0
+    pub key_down: bool = false
+    /// Counts the presses, so that each one can start its own splash.
+    pub presses: u64 = 0
+    pub hears_keys: bool = false
+    pub window_open: bool = true
+    pub recording: bool = false
+    pub refusal: Option<Refusal> = .None
+    /// The shortcut as the user reads it.
+    pub shortcut_name: str = ""
+    pub window_w: f32 = WINDOW_W
+    pub window_h: f32 = WINDOW_H
+    pub share_open: bool = false
+    pub copied: bool = false
+    pub paste_failed: bool = false
+    pub panel: Panel = Panel {}
+    pub art: Art = Art {}
+    pub panel_art: PanelArt = PanelArt {}
+}
+
+pub fn Model.move_key(mut m: Model, down: bool) {
+    if down && !m.key_down {
+        m.presses += 1
+    }
+    m.key_down = down
+}
+
+/// The menu bar panel. Its window is made when it first opens, and then only hides.
+@derive(Copy)
+pub struct Panel {
+    pub open: bool = false
+    pub made: bool = false
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+/// Opens the panel at a place on the screen.
+pub fn Model.open_panel(mut m: Model, x: f32, y: f32) {
+    m.panel = Panel { open: true, made: true, x, y }
+}
+
+/// Takes a shared sound from pasted text, or says that there is none.
+pub fn Model.take_share(mut m: Model, text: str) {
+    let read = read_share(text, m.settings, m.switches.view_of())
+    m.paste_failed = read is .None
+    if read is .Some(s) {
+        m.settings = s
+        m.share_open = false
+    }
+}
+
+pub fn Model.apply(mut m: Model, msg: Msg) {
+    match msg {
+        Msg.Toggle => m.settings.on = !m.settings.on
+        Msg.PickSwitch(i) => m.settings.switch = std.num.min(i, m.switches.len() - 1)
+        Msg.PickPlastic(soft) => m.settings.soft_plastic = soft
+        Msg.Tone(v) => m.settings.tone = v
+        Msg.Force(v) => m.settings.force = v
+        Msg.Pitch(v) => m.settings.pitch = v
+        Msg.Volume(v) => m.settings.volume = v
+        Msg.Width(v) => m.settings.width = v
+        Msg.ToggleMouse => m.settings.mouse = !m.settings.mouse
+        Msg.RecordShortcut => {
+            m.recording = !m.recording
+            m.refusal = .None
+        }
+        Msg.Reset => m.settings = m.settings.as_recorded()
+        Msg.Preview => m.move_key(true)
+        Msg.PreviewUp => m.move_key(false)
+        Msg.ShowWindow => {
+            m.window_open = true
+            m.panel.open = false
+        }
+        Msg.OpenShare => {
+            m.share_open = true
+            m.copied = false
+            m.paste_failed = false
+        }
+        Msg.CloseShare => m.share_open = false
+        Msg.CopyShare => m.copied = true
+        Msg.CloseWindow => {
+            m.window_open = false
+            m.recording = false
+        }
+        Msg.Resized(w, h) => {
+            m.window_w = w
+            m.window_h = h
+        }
+        _ => {}
+    }
+}
+
+/// True when the prepared presses no longer match the settings.
+pub fn needs_new_presses(before: Settings, after: Settings) -> bool {
+    before.switch != after.switch || before.soft_plastic != after.soft_plastic || before.tone != after.tone
+        || before.force != after.force || before.pitch != after.pitch
+}
+
+/// Prepares presses for the bridge, which plays them in turn. Each differs a little, and no
+/// recorded press follows itself, so the bridge has nothing to decide while a key goes down.
+pub fn prepare(presses: [Vec<f32>], shape: bloodclack.engine.Shape, count: u64, ceiling: f32) -> Vec<Vec<f32>> {
+    let out: Vec<Vec<f32>> = []
+    if presses.is_empty() {
+        return out
+    }
+    let last: u64 = std.u64.MAX
+    for i in 0..count {
+        let seed = audio.hash_event_seed(0xB100D, 0x5E7u32, i.to_u32())
+        let k = bloodclack.engine.next_sample(presses.len(), last, seed)
+        last = k
+        let press = bloodclack.engine.shape_press(presses[k].view_of(), shape.varied(seed), bloodclack.library.SAMPLE_RATE)
+        bloodclack.engine.hold_peak(mut press, ceiling)
+        out.push(press)
+    }
+    out
+}
+
+priv const WAVE_FRAMES: u64 = 6000
+priv const WAVE_BARS: u64 = 22
+/// Loudest peak of a prepared press. Leaves room for a second key that is still ringing.
+pub const CEILING: f32 = 0.6
+
+/// Shows how the picked switch sounds now.
+pub fn Model.show_sound(mut m: Model, bank: bloodclack.engine.Bank, downs: [Vec<f32>], ups: [Vec<f32>]) {
+    m.wave_number += 1
+    m.character = character_of(bank, m.settings.shape())
+    m.down_wave = if downs.is_empty() { [] } else { outline(downs[0].view_of(), WAVE_BARS, CEILING) }
+    m.up_wave = if ups.is_empty() { [] } else { outline(ups[0].view_of(), WAVE_BARS, CEILING) }
+}
+
+/// The loudness outline of the first 125 ms, one height from 0 to 1 for each bar. The square
+/// root keeps the quiet tail visible next to the impact.
+pub fn outline(press: [f32], bars: u64, ceiling: f32) -> Vec<f32> {
+    let span = WAVE_FRAMES / bars
+    let heights: Vec<f32> = []
+    for b in 0..bars {
+        let peak: f32 = 0.0
+        for n in (b * span)..std.num.min((b + 1) * span, press.len()) {
+            if std.f32.abs(press[n]) > peak {
+                peak = std.f32.abs(press[n])
+            }
+        }
+        heights.push(std.f32.sqrt(audio.clamp_f32(peak / ceiling, 0.0, 1.0)))
+    }
+    heights
+}

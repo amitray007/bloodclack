@@ -1,0 +1,7 @@
+import "blocks/app-window.elyx" as windows
+
+mainWindow = frame : windows.appWindow {
+  doc: "Thock with changed dials. New: Share, Mouse clicks and the shortcut chip.",
+  left: 0px,
+  top: 0px
+}

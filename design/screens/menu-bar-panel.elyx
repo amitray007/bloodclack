@@ -1,0 +1,200 @@
+import "images/stain-thock.png" as thockStain
+import "images/stain-click.png" as clickStain
+import "images/stain-tactile.png" as tactileStain
+import "images/stain-linear.png" as linearStain
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+import "components/pick.elyx" as picks
+import "components/toggle.elyx" as toggles
+import "components/toggle-row.elyx" as toggleRows
+import "components/tube.elyx" as tubes
+import "images/curtain-panel-wet.png" as curtainWet
+import "images/curtain-panel-dry.png" as curtainDry
+
+@variants(panelSoundOff)
+panel = frame {
+  doc: "Opens from the drop in the menu bar.",
+  left: 0px,
+  top: 0px,
+  width: 320px,
+  layout: {stack: {direction: .column, item-gap: 16px}},
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [
+        stop(0%, colorTokens.colors.card),
+        stop(100%, colorTokens.colors.bg)
+      ]
+    }
+  },
+  border: colorTokens.colors.line,
+  shadow: {
+    drop-shadow: {color: #00000080, offset: point(0px, 16px), blur-radius: 40px}
+  },
+  corner-radius: lengthTokens.lengths.radius-card,
+  overflow: .clip,
+  padding: [36px, 16px, 10px],
+  children: [curtain, head, picker, level, mouse, foot],
+
+  curtain = frame {
+    left: 0px,
+    top: 0px,
+    width: 320px,
+    height: 32px,
+    ignore-stack: .true,
+    fill: {image: {ref: curtainWet, sizing: .stretch}}
+  }
+
+  head = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [words, state],
+
+    words = frame {
+      layout: {stack: {direction: .column, item-gap: 2px}},
+      children: [title, about],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Thock",
+        font-size: 20,
+        font-style: "Bold"
+      }
+
+      about = text {
+        fill: colorTokens.colors.muted,
+        contents: "Soft plastic, changed dials",
+        font-size: 12
+      }
+    }
+
+    state = frame : toggles.toggle {}
+  }
+
+  picker = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between}},
+    children: [creamy, thock, click, tactile, linear],
+
+    creamy = frame : picks.pick {}
+
+    thock = frame : picks.pick {
+      label {
+        fill[0].color: colorTokens.colors.ink,
+        contents: "Thock"
+      }
+
+      housing {
+        border[0].color: colorTokens.colors.red,
+
+        stain {
+          fill[0].image.ref: thockStain
+        }
+      }
+    }
+
+    click = frame : picks.pick {
+      housing {
+        stain {
+          fill[0].image.ref: clickStain
+        }
+      }
+
+      label {
+        contents: "Click"
+      }
+    }
+
+    tactile = frame : picks.pick {
+      housing {
+        stain {
+          fill[0].image.ref: tactileStain
+        }
+      }
+
+      label {
+        contents: "Tactile"
+      }
+    }
+
+    linear = frame : picks.pick {
+      housing {
+        stain {
+          fill[0].image.ref: linearStain
+        }
+      }
+
+      label {
+        contents: "Linear"
+      }
+    }
+  }
+
+  level = frame : tubes.tube {
+    width: 100%,
+
+    glassRow {
+      bead {
+        left: 134px
+      }
+    }
+  }
+
+  mouse = frame : toggleRows.toggleRow {
+    width: 100%,
+    height: 28px,
+    padding-left: 0px,
+    padding-right: 0px,
+
+    right {
+      overrides: [remove(toggleRows.toggleRow.right.chip)]
+    }
+
+    title {
+      contents: "Mouse clicks"
+    }
+  }
+
+  foot = frame {
+    width: 100%,
+    height: 40px,
+    layout: {stack: {justify-content: .space-between, align-items: .end}},
+    border: {color: colorTokens.colors.line, sides: .top},
+    padding: [0px, 0px, 6px],
+    children: [open, quit],
+
+    open = text {
+      fill: colorTokens.colors.ink,
+      contents: "Open Bloodclack",
+      font-size: 13,
+      font-style: "Medium"
+    }
+
+    quit = text {
+      fill: colorTokens.colors.muted,
+      contents: "Quit",
+      font-size: 13
+    }
+  }
+}
+
+panelSoundOff = frame : panel {
+  doc: "Sound off: the blood is dry. The controls still work.",
+  left: 640px,
+  top: 0px,
+
+  head {
+    @with-variant(toggles.toggleOff)
+    state {}
+
+    words {
+      about {
+        contents: "Sound off"
+      }
+    }
+  }
+
+  curtain {
+    fill[0].image.ref: curtainDry
+  }
+}

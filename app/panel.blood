@@ -1,0 +1,80 @@
+/// The panel under the drop in the menu bar: the everyday controls without the window.
+namespace bloodclack.app
+
+pub const PANEL_W: f32 = 320.0
+pub const PANEL_H: f32 = 392.0
+/// Clear space around the panel for its shadow.
+pub const PANEL_MARGIN: f32 = 28.0
+pub const PANEL_CURTAIN_H: f32 = 32.0
+priv const PANEL_PAD: f32 = 16.0
+
+pub fn draw_panel(m: Model, mut v: ui.View<Msg>) {
+    let k = look()
+    let around = v.style(ui.Style { pad: ui.Insets.all(PANEL_MARGIN) })
+    v.col("around", ui.Box { h: .Fill, style: around }) { mut v =>
+        let body = v.style(ui.Style {
+            gradient: .Some(ui.Gradient { from: k.card, to: k.bg, vertical: true })
+            radius: RADIUS
+            border_w: 1.0
+            border: .Some(k.line)
+            clip_children: true
+            shadow_blur: 18.0
+            shadow_dy: 8.0
+            shadow_alpha: 0.55
+        })
+        v.stack("panel", ui.Box { h: .Fixed { pt: PANEL_H }, style: body }) { mut v =>
+            v.image("curtain", ui.Size { w: PANEL_W, h: PANEL_CURTAIN_H }, m.panel_art.curtain)
+            let rows = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 34.0, right: 0.0, bottom: 14.0 } })
+            v.col("rows", ui.Box { h: .Fill, style: rows }) { mut v =>
+                let sides = v.style(ui.Style { pad: ui.Insets.xy(PANEL_PAD, 0.0) })
+                v.col("sound", ui.Box { gap: 14.0, style: sides }) { mut v =>
+                    panel_head(mut v, m)
+                    v.row("picker", ui.Box { justify: .SpaceBetween }) { mut v =>
+                        for i in 0..m.switches.len() {
+                            pick(mut v, i, m, i == m.settings.switch)
+                        }
+                    }
+                    level(mut v, "Volume", m.settings.volume, PANEL_W - 2.0 * PANEL_PAD) { x => Msg.Volume(x) }
+                }
+                v.spacer("above_live", .Fill, .Fill)
+                // These bring their own space at the sides.
+                v.col("live", ui.Box {}) { mut v =>
+                    ui.kit.switch(mut v, "on", "Sound", m.settings.on, .Toggle, MODE)
+                    ui.kit.switch(mut v, "mouse", "Mouse clicks", m.settings.mouse, .ToggleMouse, MODE)
+                }
+                v.spacer("below_live", .Fill, .Fill)
+                v.row("foot", ui.Box { justify: .SpaceBetween, style: sides }) { mut v =>
+                    ui.kit.button(mut v, "open", "Open Bloodclack", ui.kit.ButtonStyle { radius: 8.0 }, MODE, .ShowWindow)
+                    ui.kit.button(mut v, "quit", "Quit", ui.kit.ButtonStyle { kind: .Ghost, radius: 8.0 }, MODE, .Quit)
+                }
+            }
+        }
+    }
+}
+
+priv fn panel_head(mut v: ui.View<Msg>, m: Model) {
+    let k = look()
+    let s = m.switches[m.settings.switch]
+    v.col("head", ui.Box { gap: 2.0 }) { mut v =>
+        v.row("title", ui.Box { w: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+            let name = v.style(ink(k.text, 20.0, ui.FACE_BOLD))
+            v.text("name", s.name, name)
+            type_label(mut v, blood_type(s.kind, m.character), spoken_type(s.kind, m.character))
+        }
+        let quiet = v.style(ink(k.muted, 12.0, ui.FACE_REGULAR))
+        let about = if !m.hears_keys { "Open Bloodclack to allow your keys." } else if !m.settings.on { "Sound off." } else { nature_of(m) }
+        v.text("about", about, quiet)
+    }
+}
+
+priv fn pick(mut v: ui.View<Msg>, i: u64, m: Model, picked: bool) {
+    let k = look()
+    let cell = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(k.raised), radius: 12.0, pad: ui.Insets.all(4.0) })
+    v.col_ix(i, ui.Box { w: .Fixed { pt: 54.0 }, align: .Center, gap: 4.0, style: cell }) { mut v =>
+        v.on_click(.PickSwitch(i))
+        v.describe_label(m.switches[i].name)
+        portrait(mut v, m.panel_art.portrait(i), picked)
+        let name = v.style(ink(if picked { k.text } else { k.muted }, 11.0, ui.FACE_MEDIUM))
+        v.text("name", m.switches[i].name, name)
+    }
+}

@@ -1,0 +1,26 @@
+import "tokens/colors.elyx" as colorTokens
+import "images/stain-creamy.png" as creamyStain
+
+// The stain a switch leaves, grown from its recording. Each instance shows its own.
+export swatch = frame {
+  width: 44px,
+  height: 44px,
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [stop(0%, #2b2329), stop(100%, #100d10)]
+    }
+  },
+  border: colorTokens.colors.line,
+  corner-radius: 10px,
+  overflow: .clip,
+  children: stain,
+
+  stain = frame {
+    left: 0px,
+    top: 0px,
+    width: 44px,
+    height: 44px,
+    fill: {image: {ref: creamyStain, sizing: .stretch}}
+  }
+}

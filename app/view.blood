@@ -1,0 +1,100 @@
+/// The window: the switch list, the stage and the controls.
+namespace bloodclack.app
+
+/// The app's two windows.
+@derive(Copy, Eq)
+pub enum Pane {
+    Window
+    Panel
+}
+
+pub const WINDOW_W: f32 = 960.0
+pub const WINDOW_H: f32 = 640.0
+priv const PAD: f32 = 20.0
+priv const GAP: f32 = 16.0
+priv const OUTPUT_W: f32 = 236.0
+/// The controls keep their size; a taller window gives its space to the stage.
+priv const CONTROLS_H: f32 = 244.0
+
+pub fn draw(m: Model, mut v: ui.View<Msg>) {
+    let root = v.style(ui.Style { bg: .Some(look().bg) })
+    let main_w = stage_width(m.window_w)
+    let stage_h = stage_height(m.window_h)
+    v.stack("window", ui.Box { h: .Fill }) { mut v =>
+        v.row("root", ui.Box { h: .Fill, style: root }) { mut v =>
+            sidebar(mut v, m)
+            let pad = v.style(ui.Style { pad: ui.Insets.all(PAD) })
+            v.col("main", ui.Box { h: .Fill, gap: GAP, style: pad }) { mut v =>
+                stage(mut v, m, main_w, stage_h)
+                v.row("controls", ui.Box { h: .Fill, gap: GAP }) { mut v =>
+                    shape_panel(mut v, m.settings, main_w - OUTPUT_W - GAP)
+                    output_panel(mut v, m.settings)
+                }
+            }
+        }
+        share_sheet(mut v, m)
+    }
+}
+
+pub fn stage_width(window_w: f32) -> f32 {
+    window_w - SIDEBAR_W - 2.0 * PAD
+}
+
+priv fn stage_height(window_h: f32) -> f32 {
+    std.num.max(window_h - 2.0 * PAD - GAP - CONTROLS_H, STAGE_H)
+}
+
+priv fn shape_panel(mut v: ui.View<Msg>, s: Settings, w: f32) {
+    let card = v.style(panel(ui.Insets.all(16.0)))
+    v.col("shape", ui.Box { w: .Fixed { pt: w }, h: .Fill, gap: 14.0, style: card }) { mut v =>
+        v.row("top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            caption(mut v, "Shape")
+            ui.kit.segments(mut v, "material", ["As recorded", "Soft plastic"], if s.soft_plastic { 1 } else { 0 }, 208.0, MODE) { i => Msg.PickPlastic(i == 1) }
+        }
+        v.row("dials", ui.Box { justify: .SpaceEvenly }) { mut v =>
+            dial(mut v, "Tone", s.tone, ui.kit.SliderSpec { min: -1.0, max: 1.0, step: 0.05 }, percent(s.tone)) { x => Msg.Tone(x) }
+            dial(mut v, "Force", s.force, ui.kit.SliderSpec { min: 0.0, max: 1.0, step: 0.05 }, percent(2.0 * s.force - 1.0)) { x => Msg.Force(x) }
+            dial(mut v, "Pitch", s.pitch, ui.kit.SliderSpec { min: -6.0, max: 6.0, step: 0.5 }, semitones(s.pitch)) { x => Msg.Pitch(x) }
+        }
+    }
+}
+
+priv fn output_panel(mut v: ui.View<Msg>, s: Settings) {
+    let card = v.style(panel(ui.Insets.all(16.0)))
+    v.col("output", ui.Box { w: .Fixed { pt: OUTPUT_W }, h: .Fill, gap: 28.0, style: card }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center }) { mut v => caption(mut v, "Output") }
+        level(mut v, "Volume", s.volume, OUTPUT_W - 34.0) { x => Msg.Volume(x) }
+        level(mut v, "Stereo width", s.width, OUTPUT_W - 34.0) { x => Msg.Width(x) }
+    }
+}
+
+priv fn level(mut v: ui.View<Msg>, name: str, value: f32, w: f32, send: |f32| -> Msg) {
+    let k = look()
+    v.col(name, ui.Box { gap: 6.0 }) { mut v =>
+        v.row("words", ui.Box { justify: .SpaceBetween }) { mut v =>
+            let label = v.style(ink(k.muted, 13.0, ui.FACE_REGULAR))
+            v.text("name", name, label)
+            let number = v.style(ink(k.text, 13.0, ui.FACE_SEMIBOLD))
+            v.text("value", "${whole(value * 100.0)}%", number)
+        }
+        tube(mut v, name, value, w, send)
+    }
+}
+
+/// `amount` runs from -1 to 1, and 0 is the sound as recorded.
+pub fn percent(amount: f32) -> str {
+    let n = whole(amount * 100.0)
+    if n > 0 { "+$n%" } else { "$n%" }
+}
+
+pub fn semitones(amount: f32) -> str {
+    if amount == 0.0 {
+        return "0 semitones"
+    }
+    let sign = if amount > 0.0 { "+" } else { "" }
+    "$sign${audio.fmt_fixed(amount, 1)} semitones"
+}
+
+priv fn whole(v: f32) -> i64 {
+    std.f32.round(v).to_i64()
+}

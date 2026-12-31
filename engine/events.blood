@@ -1,0 +1,176 @@
+/// Finds key events in a typing recording: when each key goes down or up, and how hard.
+namespace bloodclack.engine
+
+@derive(Copy, Eq, Show)
+pub enum Travel {
+    Down
+    Up
+}
+
+@derive(Copy)
+pub struct KeyEvent {
+    pub at: u64
+    pub travel: Travel
+    /// Peak of this event against the mean peak of events with the same travel.
+    pub velocity: f32
+}
+
+/// 0.1 dB bins from -120 dB to +20 dB.
+priv const DB_BINS: u64 = 1400
+priv const REFRACTORY_MS: f64 = 30.0
+priv const UP_WITHIN_MS: f64 = 200.0
+
+/// Onsets are upward crossings of a 1 ms level envelope, 12% of the way from the
+/// noise floor (20th percentile) to the loud presses (99.9th percentile). A quieter
+/// hit soon after a press is its key coming back up.
+pub fn find_events(samples: [f32], sample_rate: u32) -> Vec<KeyEvent> {
+    let env = envelope(samples, sample_rate)
+    let floor = percentile(env.view_of(), 0.20)
+    let loud = percentile(env.view_of(), 0.999)
+    let onsets = rising_crossings(env.view_of(), floor + 0.12 * (loud - floor), frames(REFRACTORY_MS, sample_rate))
+    let peaks = [peak_after(samples, at, frames(10.0, sample_rate)) for at in onsets]
+    let travels = classify(onsets.view_of(), peaks.view_of(), frames(UP_WITHIN_MS, sample_rate))
+    let down_mean = mean_peak(peaks.view_of(), travels.view_of(), .Down)
+    let up_mean = mean_peak(peaks.view_of(), travels.view_of(), .Up)
+    let events: Vec<KeyEvent> = []
+    for i in 0..onsets.len() {
+        let mean = if travels[i] == .Down { down_mean } else { up_mean }
+        events.push(KeyEvent {
+            at: onsets[i]
+            travel: travels[i]
+            velocity: audio.clamp_f32(peaks[i] / mean, 0.25, 2.0)
+        })
+    }
+    events
+}
+
+pub fn frames(ms: f64, sample_rate: u32) -> u64 {
+    (ms * 0.001 * sample_rate.to_f64()).to_u64()
+}
+
+priv fn envelope(samples: [f32], sample_rate: u32) -> Vec<f32> {
+    let width = frames(1.0, sample_rate)
+    let half = width / 2
+    let env: Vec<f32> = Vec.filled(samples.len(), 0.0)
+    let sum: f64 = 0.0
+    for i in 0..(samples.len() + half) {
+        if i < samples.len() {
+            sum += std.f64.abs(samples[i].to_f64())
+        }
+        if i >= width {
+            sum -= std.f64.abs(samples[i - width].to_f64())
+        }
+        if i >= half {
+            env[i - half] = (sum / width.to_f64()).to_f32()
+        }
+    }
+    env
+}
+
+/// Percentile on a 0.1 dB histogram, which avoids sorting a long envelope.
+priv fn percentile(env: [f32], fraction: f64) -> f32 {
+    let counts: Vec<u64> = Vec.filled(DB_BINS, 0)
+    for v in env {
+        counts[db_bin(v)] = counts[db_bin(v)] + 1
+    }
+    let want = (fraction * env.len().to_f64()).to_u64()
+    let seen: u64 = 0
+    for b in 0..DB_BINS {
+        seen += counts[b]
+        if seen > want {
+            return audio.db_to_lin(bin_db(b))
+        }
+    }
+    1.0
+}
+
+priv fn db_bin(v: f32) -> u64 {
+    let db = audio.lin_to_db(v.to_f64())
+    let b = audio.clamp_f32((db + 120.0) * 10.0, 0.0, (DB_BINS - 1).to_f32())
+    b.to_u64()
+}
+
+priv fn bin_db(b: u64) -> f32 {
+    b.to_f32() / 10.0 - 120.0
+}
+
+priv fn rising_crossings(env: [f32], threshold: f32, refractory: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let last: u64 = 0
+    for i in 1..env.len() {
+        let rises = env[i] > threshold && env[i - 1] <= threshold
+        if rises && (found.is_empty() || i - last > refractory) {
+            found.push(i)
+            last = i
+        }
+    }
+    found
+}
+
+priv fn peak_after(samples: [f32], at: u64, span: u64) -> f32 {
+    let peak: f32 = 0.0
+    let stop = std.num.min(at + span, samples.len())
+    for i in at..stop {
+        let v = std.f32.abs(samples[i])
+        if v > peak {
+            peak = v
+        }
+    }
+    peak
+}
+
+priv fn classify(onsets: [u64], peaks: [f32], up_within: u64) -> Vec<Travel> {
+    let travels: Vec<Travel> = []
+    for i in 0..onsets.len() {
+        let is_up = i > 0 && travels[i - 1] == .Down && onsets[i] - onsets[i - 1] < up_within && peaks[i] < 0.8 * peaks[i - 1]
+        travels.push(if is_up { .Up } else { .Down })
+    }
+    travels
+}
+
+priv fn mean_peak(peaks: [f32], travels: [Travel], want: Travel) -> f32 {
+    let sum: f32 = 0.0
+    let count: f32 = 0.0
+    for i in 0..peaks.len() {
+        if travels[i] == want {
+            sum += peaks[i]
+            count += 1.0
+        }
+    }
+    if count > 0.0 { sum / count } else { 1.0 }
+}
+
+/// Keeps each key event of a recording and silences the room noise between them,
+/// as an app that plays one sample per press would.
+pub fn gate_to_events(samples: [f32], events: [KeyEvent], sample_rate: u32) -> Vec<f32> {
+    let gain: Vec<f32> = Vec.filled(samples.len(), 0.0)
+    let lead = frames(4.0, sample_rate)
+    let fade_in = frames(1.0, sample_rate)
+    let hold = frames(50.0, sample_rate)
+    let fade_out = frames(40.0, sample_rate)
+    for e in events {
+        let start = if e.at > lead { e.at - lead } else { 0 }
+        let stop = std.num.min(e.at + hold + fade_out, samples.len())
+        for n in start..stop {
+            let g = gate_shape(n - start, fade_in, lead + hold, fade_out)
+            if g > gain[n] {
+                gain[n] = g
+            }
+        }
+    }
+    [samples[i] * gain[i] for i in 0..samples.len()]
+}
+
+priv fn gate_shape(k: u64, fade_in: u64, open_until: u64, fade_out: u64) -> f32 {
+    if k < fade_in {
+        raised_cosine(k.to_f32() / fade_in.to_f32())
+    } else if k < open_until {
+        1.0
+    } else {
+        raised_cosine(1.0 - (k - open_until).to_f32() / fade_out.to_f32())
+    }
+}
+
+pub fn raised_cosine(t: f32) -> f32 {
+    0.5 - 0.5 * std.f32.cos(audio.PI_F32 * t)
+}

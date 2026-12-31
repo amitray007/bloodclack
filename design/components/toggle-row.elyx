@@ -1,0 +1,27 @@
+import "tokens/colors.elyx" as colorTokens
+import "components/toggle.elyx" as toggles
+import "components/key-chip.elyx" as chips
+
+export toggleRow = frame {
+  width: 216px,
+  height: 40px,
+  layout: {stack: {justify-content: .space-between, align-items: .center}},
+  padding: [0px, 8px],
+  children: [title, right],
+
+  title = text {
+    fill: colorTokens.colors.ink,
+    contents: "Sound",
+    font-size: 14,
+    font-style: "Medium"
+  }
+
+  right = frame {
+    layout: {stack: {align-items: .center, item-gap: 10px}},
+    children: [chip, state],
+
+    chip = frame : chips.keyChip {}
+
+    state = frame : toggles.toggle {}
+  }
+}

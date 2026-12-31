@@ -1,0 +1,32 @@
+/// The engine for a web page: each call reshapes one press that the page passes in.
+namespace bloodclack.web
+
+/// Leaves room for a second key that is still ringing.
+priv const CEILING: f32 = 0.6
+
+/// Writes the reshaped press to `out` and returns its length in frames. `seed` 0 plays the
+/// shape exactly; any other seed adds the small differences between presses.
+@export("bc_shape_press")
+pub fn bc_shape_press(pcm: [f32], mut out: [f32], material: u32, tone: f32, force: f32, pitch: f32, seed: u32, sample_rate: u32) -> u32 {
+    let asked = bloodclack.engine.Shape { material: material_at(material), tone, force, pitch }
+    let shape = if seed == 0 { asked } else { asked.varied(seed.to_u64()) }
+    let press = bloodclack.engine.shape_press(pcm, shape, sample_rate)
+    bloodclack.engine.hold_peak(mut press, CEILING)
+    let n = std.num.min(press.len(), out.len())
+    for i in 0..n {
+        out[i] = press[i]
+    }
+    n.to_u32()
+}
+
+@export("bc_next_sample")
+pub fn bc_next_sample(count: u32, last: u32, seed: u32) -> u32 {
+    bloodclack.engine.next_sample(count.to_u64(), last.to_u64(), seed.to_u64()).to_u32()
+}
+
+priv fn material_at(index: u32) -> bloodclack.engine.Material {
+    match index {
+        1 => .SoftPlastic
+        _ => .AsRecorded
+    }
+}

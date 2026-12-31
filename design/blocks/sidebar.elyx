@@ -1,0 +1,139 @@
+import "images/stain-thock.png" as thockStain
+import "images/stain-click.png" as clickStain
+import "images/stain-tactile.png" as tactileStain
+import "images/stain-linear.png" as linearStain
+import "tokens/colors.elyx" as colorTokens
+import "components/switch-row.elyx" as rows
+import "components/toggle-row.elyx" as toggleRows
+import "images/drop.png" as dropImage
+
+export sidebar = frame {
+  width: 240px,
+  height: 640px,
+  layout: {stack: {direction: .column}},
+  fill: colorTokens.colors.sidebar,
+  padding: [44px, 12px, 16px],
+  children: [head, switches, live],
+
+  head = frame {
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    padding: [0px, 0px, 14px, 8px],
+    children: [logo, title],
+
+    logo = frame {
+      width: 26px,
+      height: 36px,
+      fill: {image: {ref: dropImage, sizing: .stretch}}
+    }
+
+    title = text {
+      fill: colorTokens.colors.ink,
+      contents: "Bloodclack",
+      font-size: 20,
+      font-style: "Bold"
+    }
+  }
+
+  switches = frame {
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    children: [creamy, thock, click, tactile, linear],
+
+    creamy = frame : rows.switchRow {}
+
+    thock = frame : rows.pickedSwitchRow {
+      housing {
+        stain {
+          fill[0].image.ref: thockStain
+        }
+      }
+
+      words {
+        made {
+          contents: "Switch not named"
+        }
+
+        title {
+          contents: "Thock"
+        }
+      }
+    }
+
+    click = frame : rows.switchRow {
+      housing {
+        stain {
+          fill[0].image.ref: clickStain
+        }
+      }
+
+      words {
+        made {
+          contents: "Kailh Box Jade"
+        }
+
+        title {
+          contents: "Click"
+        }
+      }
+    }
+
+    tactile = frame : rows.switchRow {
+      housing {
+        stain {
+          fill[0].image.ref: tactileStain
+        }
+      }
+
+      words {
+        made {
+          contents: "Brown switches"
+        }
+
+        title {
+          contents: "Tactile"
+        }
+      }
+    }
+
+    linear = frame : rows.switchRow {
+      housing {
+        stain {
+          fill[0].image.ref: linearStain
+        }
+      }
+
+      words {
+        made {
+          contents: "Gateron Black"
+        }
+
+        title {
+          contents: "Linear"
+        }
+      }
+    }
+  }
+
+  // What makes a sound. Pinned to the bottom of the window.
+  live = frame {
+    left: 12px,
+    bottom: 16px,
+    width: 216px,
+    ignore-stack: .true,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    children: [keys, mouse],
+
+    keys = frame : toggleRows.toggleRow {}
+
+    mouse = frame : toggleRows.toggleRow {
+      doc: "Left and right clicks play the picked switch, softer than a key. Off at first.",
+
+      right {
+        overrides: [remove(toggleRows.toggleRow.right.chip)]
+      }
+
+      title {
+        contents: "Mouse clicks"
+      }
+    }
+  }
+}

@@ -1,0 +1,149 @@
+/// The left side: the switch list, and below it the sound switch and key access.
+namespace bloodclack.app
+
+priv const SIDEBAR_W: f32 = 240.0
+/// Clears the window's traffic lights.
+priv const TITLE_BAR_H: f32 = 44.0
+priv const PORTRAIT: f32 = 44.0
+priv const STEM: f32 = 9.0
+priv const ROW_H: f32 = 42.0
+
+priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
+    let k = look()
+    let side = v.style(ui.Style { bg: .Some(k.sidebar), pad: ui.Insets { left: 12.0, top: TITLE_BAR_H, right: 12.0, bottom: 16.0 } })
+    v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, style: side }) { mut v =>
+        let head = v.style(ui.Style { pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 14.0 } })
+        v.row("head", ui.Box { align: .Center, gap: 6.0, style: head }) { mut v =>
+            v.image("logo", ui.Size { w: LOGO_W, h: LOGO_H }, m.art.logo)
+            let title = v.style(ink(k.text, 20.0, ui.FACE_BOLD))
+            v.text("title", "Bloodclack", title)
+        }
+        v.col("switches", ui.Box { gap: 4.0 }) { mut v =>
+            for i in 0..m.switches.len() {
+                switch_row(mut v, i, m, i == m.settings.switch)
+            }
+        }
+        v.spacer("push", .Fill, .Fill)
+        if !m.hears_keys {
+            access_card(mut v)
+        }
+        live_rows(mut v, m)
+    }
+}
+
+priv fn switch_row(mut v: ui.View<Msg>, i: u64, m: Model, picked: bool) {
+    let k = look()
+    let s = m.switches[i]
+    let row = v.style(ui.Style {
+        bg: .Some(if picked { k.raised } else { k.sidebar })
+        hover_bg: .Some(if picked { k.raised } else { k.card })
+        pressed_bg: .Some(k.raised)
+        radius: 12.0
+        pad: ui.Insets { left: 4.0, top: 4.0, right: 12.0, bottom: 4.0 }
+    })
+    v.row_ix(i, ui.Box { align: .Center, gap: 10.0, style: row }) { mut v =>
+        v.on_click(.PickSwitch(i))
+        v.describe_label(s.name)
+        portrait(mut v, portrait_of(m.art.portraits.view_of(), i), picked)
+        v.col("words", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            let name = v.style(ink(if picked { k.text } else { k.muted }, 14.0, ui.FACE_SEMIBOLD))
+            v.row("top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("name", s.name, name)
+                if i < m.characters.len() {
+                    let kind = v.style(ink(if picked { k.text } else { k.faint }, 13.0, ui.FACE_BOLD))
+                    v.text("type", blood_type(s.kind, m.characters[i]), kind)
+                    v.describe_label(spoken_type(s.kind, m.characters[i]))
+                }
+            }
+            let made = v.style(ink(k.faint, 12.0, ui.FACE_REGULAR))
+            v.row("what", ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+                stem(mut v, rgb(s.stem))
+                v.text("made", s.switch, made)
+            }
+        }
+    }
+}
+
+/// The stain of the switch as recorded.
+priv fn portrait(mut v: ui.View<Msg>, stain: ui.ImageId, picked: bool) {
+    let k = look()
+    let glass = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: rgb(0x2b2329), to: rgb(0x100d10), vertical: true })
+        radius: 10.0
+        border_w: 1.0
+        border: .Some(if picked { k.red } else { k.line })
+        clip_children: true
+    })
+    v.stack("portrait", ui.Box { w: .Fixed { pt: PORTRAIT }, h: .Fixed { pt: PORTRAIT }, style: glass }) { mut v =>
+        v.decorative()
+        v.image("stain", ui.Size { w: PORTRAIT, h: PORTRAIT }, stain)
+    }
+}
+
+/// The cross of the switch's stem in its real colour.
+priv fn stem(mut v: ui.View<Msg>, color: ui.Color) {
+    v.canvas_static("stem", ui.Size { w: STEM, h: STEM }) { mut c =>
+        let mid = STEM * 0.5
+        let arm = ui.canvas.StrokeStyle { width: 3.0, ink: color }
+        c.line(ui.canvas.Pt.new(mid, 0.0), ui.canvas.Pt.new(mid, STEM), arm)
+        c.line(ui.canvas.Pt.new(0.0, mid), ui.canvas.Pt.new(STEM, mid), arm)
+    }
+}
+
+/// What makes a sound: the keys, with the shortcut that switches them, and the mouse.
+priv fn live_rows(mut v: ui.View<Msg>, m: Model) {
+    let box = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } })
+    v.col("sound", ui.Box { style: box }) { mut v =>
+        v.stack("keys", ui.Box { h: .Fixed { pt: ROW_H } }) { mut v =>
+            ui.kit.switch(mut v, "on", "Sound", m.settings.on, .Toggle, MODE)
+            let place = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 0.0, right: 70.0, bottom: 0.0 } })
+            v.row("place", ui.Box { h: .Fill, align: .Center, justify: .End, style: place }) { mut v => shortcut_chip(mut v, m) }
+        }
+        if m.recording {
+            let hint = v.style(ui.Style { pad: ui.Insets { left: 16.0, top: 0.0, right: 0.0, bottom: 8.0 }, ..ink(if m.refusal is .None { look().faint } else { look().red_light }, 12.0, ui.FACE_REGULAR) })
+            v.text("hint", recording_hint(m.refusal), hint)
+        }
+        ui.kit.switch(mut v, "mouse", "Mouse clicks", m.settings.mouse, .ToggleMouse, MODE)
+    }
+}
+
+priv fn shortcut_chip(mut v: ui.View<Msg>, m: Model) {
+    let k = look()
+    let unset = m.settings.shortcut == NO_SHORTCUT
+    let words = if m.recording { "Press keys" } else if unset { "Shortcut" } else { m.shortcut_name }
+    let chip = v.style(ui.Style {
+        bg: .Some(if unset && !m.recording { k.sidebar } else { k.raised })
+        hover_bg: .Some(k.raised)
+        radius: 6.0
+        border_w: 1.0
+        border: .Some(if m.recording { k.red } else { rgb(0x4a434d) })
+        pad: ui.Insets.xy(7.0, 3.0)
+        ..ink(if m.recording { k.text } else { k.muted }, 12.0, ui.FACE_MEDIUM)
+    })
+    v.button_box("shortcut", words, .Hug, .Hug, chip, .RecordShortcut)
+    v.describe_label(if unset { "Add a sound shortcut" } else { "Sound shortcut, $words" })
+}
+
+priv fn recording_hint(refusal: Option<Refusal>) -> str {
+    match refusal {
+        .Some(Refusal.TooPlain) => "Hold two of ⌃ ⌥ ⌘ with a key"
+        .Some(Refusal.Taken) => "Another app has these keys"
+        .None => "Esc keeps it, Delete clears it"
+    }
+}
+
+priv fn access_card(mut v: ui.View<Msg>) {
+    let k = look()
+    let card = v.style(panel(ui.Insets.all(14.0)))
+    v.col("access", ui.Box { gap: 10.0, style: card }) { mut v =>
+        let head = v.style(ink(k.text, 14.0, ui.FACE_SEMIBOLD))
+        v.text("head", "Hear every key", head)
+        let quiet = v.style(ink(k.muted, 12.0, ui.FACE_REGULAR))
+        v.col("why", ui.Box {}) { mut v =>
+            for line in ["Allow Bloodclack under Input", "Monitoring. It never stores", "what you type."] {
+                v.text(line, line, quiet)
+            }
+        }
+        ui.kit.button(mut v, "allow", "Open settings", ui.kit.ButtonStyle { kind: .Primary, fill: true, radius: 8.0 }, MODE, .AskAccess)
+    }
+}

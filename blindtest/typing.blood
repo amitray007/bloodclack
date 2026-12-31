@@ -1,0 +1,39 @@
+/// Plays a recording's rhythm again from single presses, as the app will.
+namespace bloodclack.blindtest
+
+/// Plays one bank sample for each event, at the event's time and strength. Samples come from
+/// the whole recording, so a press is rarely the one that was recorded at that moment.
+pub fn play_typing(bank: bloodclack.engine.Bank, events: [bloodclack.engine.KeyEvent], shape: bloodclack.engine.Shape, frames: u64, seed: u64, sample_rate: u32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.filled(frames, 0.0)
+    let last_down: u64 = std.u64.MAX
+    let last_up: u64 = std.u64.MAX
+    for i in 0..events.len() {
+        let e = events[i]
+        let choices = bank.of(e.travel)
+        if choices.is_empty() {
+            continue
+        }
+        let press_seed = audio.hash_event_seed(seed, 0xB100Du32, i.to_u32())
+        let last = if e.travel == .Down { last_down } else { last_up }
+        let k = bloodclack.engine.next_sample(choices.len(), last, press_seed)
+        if e.travel == .Down {
+            last_down = k
+        } else {
+            last_up = k
+        }
+        let press = bloodclack.engine.shape_press(choices[k].view_of(), shape.varied(press_seed), sample_rate)
+        mix_at(mut out, press.view_of(), e.at, e.velocity)
+    }
+    out
+}
+
+/// Mixes `clip` into `out` at frame `at`, dropping what falls past the end.
+pub fn mix_at(mut out: Vec<f32>, clip: [f32], at: u64, gain: f32) {
+    for i in 0..clip.len() {
+        let n = at + i
+        if n >= out.len() {
+            return
+        }
+        out[n] = out[n] + gain * clip[i]
+    }
+}

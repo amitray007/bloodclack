@@ -1,0 +1,258 @@
+/// The stage: one big key between the sound of its press and the sound of its release.
+namespace bloodclack.app
+
+/// The stage at its smallest. Everything on it is drawn for this height and grows with it.
+priv const STAGE_H: f32 = 340.0
+priv const LARGEST_ZOOM: f32 = 1.8
+/// Middle of the key and of both waves, as a share of the height.
+priv const MIDDLE: f32 = 0.55
+priv const KEY_W: f32 = 164.0
+priv const KEY_H: f32 = 156.0
+priv const TOP_W: f32 = 122.0
+priv const TOP_H: f32 = 108.0
+priv const WELL: f32 = 12.0
+/// The stain on the keycap, in place of a letter.
+priv const LEGEND: ui.Size = ui.Size { w: 112.0, h: 112.0 }
+/// Middle of the legend, from the top of the well.
+priv const LEGEND_MIDDLE: f32 = 78.0
+priv const KEY_TRAVEL: f32 = 9.0
+priv const WAVE_H: f32 = 216.0
+priv const WAVE_MARGIN: f32 = 14.0
+/// From the middle of the key to the start of a wave.
+priv const WAVE_GAP: f32 = KEY_W * 0.5 + WELL + 8.0
+priv const GLOW_DISCS: u64 = 72
+priv const GLOW_R: f32 = 300.0
+/// The key lands at once, because it follows a finger. Everything else takes one beat.
+priv const BEAT: motion.Token = motion.Token { enter: motion.SNAP.enter, exit: motion.SNAP.enter }
+/// The count of beats starts again here, so that it stays small enough to be exact.
+priv const MOST_BEATS: u64 = 4096
+
+/// What the last press set in motion.
+@derive(Copy)
+priv struct Burst {
+    /// From 0 at the press to 1 when all is still again.
+    age: f32
+    /// How bright it is now.
+    light: f32
+    pattern: u64
+}
+
+/// The beat chases the number of presses, so each press starts a new burst even while the last
+/// one still flies.
+priv fn burst(mut v: ui.View<Msg>, m: Model) -> Burst {
+    let beat = v.spring("beat${m.presses / MOST_BEATS}", (m.presses % MOST_BEATS).to_f32(), BEAT)
+    let age = beat - std.f32.floor(beat)
+    Burst { age, light: std.f32.min(8.0 * age, 1.0) * std.f32.sqrt(1.0 - age), pattern: std.f32.floor(beat).to_u64() % SPLASHES }
+}
+
+/// The black plastic under the blood. The top is darker above than below, as a hollow is when
+/// lit from above.
+priv struct Plastic {
+    wall_top: ui.Color
+    wall_low: ui.Color
+    dish_top: ui.Color
+    dish_low: ui.Color
+    edge: ui.Color
+}
+
+priv fn plastic() -> Plastic {
+    Plastic { wall_top: rgb(0x2c262a), wall_low: rgb(0x0f0c0e), dish_top: rgb(0x1b1719), dish_low: rgb(0x393135), edge: rgb(0x574a50) }
+}
+
+priv fn stage(mut v: ui.View<Msg>, m: Model, w: f32, h: f32) {
+    let k = look()
+    let zoom = stage_zoom(h)
+    let on = m.settings.on
+    let burst = burst(mut v, m)
+    let floor = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: k.card, to: k.bg, vertical: true })
+        radius: RADIUS
+        border_w: 1.0
+        border: .Some(k.line)
+        clip_children: true
+    })
+    v.stack("stage", ui.Box { h: .Fixed { pt: h }, style: floor }) { mut v =>
+        v.canvas("sound", ui.Size { w, h }) { mut c, _t =>
+            if on {
+                glow(mut c, w * 0.5, h * MIDDLE, GLOW_R * zoom, 0.6 + 0.4 * burst.light)
+            }
+        }
+        if on {
+            splash(mut v, m.art.splashes[burst.pattern], w * 0.5, h * MIDDLE, zoom, burst)
+        }
+        pulse(mut v, m, w, h, zoom, burst.light)
+        v.image("curtain", ui.Size { w, h: bloodclack.paint.CURTAIN_H }, m.art.curtain)
+        v.col("middle", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.spacer("above", .Fixed { pt: 1.0 }, .Fixed { pt: h * MIDDLE - (KEY_H * 0.5 + WELL) * zoom })
+            keycap(mut v, m.key_down, m.art.key, m.art.stain, zoom)
+        }
+        headline(mut v, m)
+    }
+}
+
+priv fn stage_zoom(h: f32) -> f32 {
+    audio.clamp_f32(h / STAGE_H, 1.0, LARGEST_ZOOM)
+}
+
+/// The sound as blood. It swells from the key when a key goes down, like a pulse.
+priv fn pulse(mut v: ui.View<Msg>, m: Model, w: f32, h: f32, zoom: f32, light: f32) {
+    let tall = WAVE_H * zoom
+    let place = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: h * MIDDLE - tall * 0.5, right: 0.0, bottom: 0.0 } })
+    v.col("pulse", ui.Box { style: place }) { mut v =>
+        v.decorative()
+        let beat = v.style(ui.Style { scale: 1.0 + 0.05 * light })
+        v.image_styled("wave", ui.Size { w, h: tall }, m.art.wave, beat)
+    }
+}
+
+priv fn headline(mut v: ui.View<Msg>, m: Model) {
+    let k = look()
+    let s = m.switches[m.settings.switch]
+    let pad = v.style(ui.Style { pad: ui.Insets.xy(24.0, 20.0) })
+    v.row("headline", ui.Box { justify: .SpaceBetween, style: pad }) { mut v =>
+        v.col("words", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+            v.row("title", ui.Box { w: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+                let name = v.style(ink(k.text, 30.0, ui.FACE_BOLD))
+                v.text("name", s.name, name)
+                type_label(mut v, blood_type(s.kind, m.character), spoken_type(s.kind, m.character))
+            }
+            let nature = v.style(ink(k.text, 14.0, ui.FACE_MEDIUM))
+            v.text("nature", nature_of(m), nature)
+            let by = v.style(ink(k.muted, 12.0, ui.FACE_REGULAR))
+            v.text("by", "${s.switch}, recorded by ${s.author}", by)
+        }
+        v.row("actions", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            if m.settings.is_shaped() {
+                ui.kit.button(mut v, "reset", "Reset", ui.kit.ButtonStyle { radius: 8.0 }, MODE, .Reset)
+            }
+            ui.kit.button(mut v, "share", "Share", ui.kit.ButtonStyle { radius: 8.0 }, MODE, .OpenShare)
+        }
+    }
+}
+
+priv fn nature_of(m: Model) -> str {
+    if m.settings.is_shaped() { "Your own mix." } else { m.switches[m.settings.switch].nature.clone() }
+}
+
+/// The label of a blood bag.
+priv fn type_label(mut v: ui.View<Msg>, words: str, spoken: str) {
+    let paper = v.style(ui.Style { bg: .Some(rgb(0xf1e9df)), radius: 5.0, pad: ui.Insets.xy(7.0, 1.0) })
+    v.row("label", ui.Box { w: .Hug, style: paper }) { mut v =>
+        let print = v.style(ink(rgb(0x7d0c12), 16.0, ui.FACE_BOLD))
+        v.text("type", words, print)
+        v.describe_label(spoken)
+    }
+}
+
+/// Red light under the key. Stacked discs add up to a soft light, and the outer ones are
+/// fainter, so no edge shows.
+priv fn glow(mut c: ui.canvas.Ctx, x: f32, y: f32, radius: f32, strength: f32) {
+    for i in 0..GLOW_DISCS {
+        let far = (i + 1).to_f32() / GLOW_DISCS.to_f32()
+        let r = radius * far
+        // A stroke as wide as twice its radius fills a disc.
+        let st = ui.canvas.StrokeStyle { width: r, ink: look().red.with_alpha(0.022 * (1.0 - far) * strength) }
+        c.arc(ui.canvas.Pt.new(x, y), r * 0.5, 0.0, audio.TAU_F32, st)
+    }
+}
+
+priv fn disc(mut c: ui.canvas.Ctx, x: f32, y: f32, r: f32, color: ui.Color) {
+    c.arc(ui.canvas.Pt.new(x, y), r * 0.5, 0.0, audio.TAU_F32, ui.canvas.StrokeStyle { width: r, ink: color })
+}
+
+/// Drops thrown from under the key. They fly outwards as the picture grows.
+priv fn splash(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f32, burst: Burst) {
+    let size = bloodclack.paint.SPLASH_SIZE * zoom
+    let place = v.style(ui.Style { pad: ui.Insets { left: x - size * 0.5, top: y - size * 0.5, right: 0.0, bottom: 0.0 } })
+    v.col("splash", ui.Box { style: place }) { mut v =>
+        v.decorative()
+        let flying = v.style(ui.Style { scale: 0.66 + 0.46 * burst.age, opacity: audio.clamp_f32(burst.light, 0.0, 1.0) })
+        v.image_styled("drops", ui.Size { w: size, h: size }, drops, flying)
+    }
+}
+
+/// A sculpted keycap in its well, with the blood on top. The blood moves with the key.
+priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, stain: ui.ImageId, zoom: f32) {
+    let p = plastic()
+    let well = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: rgb(0x030203), to: look().raised, vertical: true })
+        radius: 38.0 * zoom
+        shadow_blur: 40.0 * zoom
+        shadow_dy: 18.0 * zoom
+        shadow_alpha: 0.6
+    })
+    let sink = if down { KEY_TRAVEL * zoom } else { 0.0 }
+    let w = KEY_W * zoom
+    let h = KEY_H * zoom
+    let gap = WELL * zoom
+    v.stack("well", ui.Box { w: .Fixed { pt: w + 2.0 * gap }, h: .Fixed { pt: h + KEY_TRAVEL * zoom + 2.0 * gap }, style: well }) { mut v =>
+        let drop = v.style(ui.Style { pad: ui.Insets { left: gap, top: gap + sink, right: gap, bottom: 0.0 }, snap_children: true })
+        v.stack("drop", ui.Box { style: drop }) { mut v =>
+            let walls = v.style(ui.Style {
+                gradient: .Some(ui.Gradient { from: p.wall_top, to: p.wall_low, vertical: true })
+                radius: 28.0 * zoom
+                border_w: 1.0
+                border: .Some(rgb(0x3b3338))
+                shadow_blur: if down { 6.0 } else { 18.0 }
+                shadow_dy: if down { 2.0 } else { 9.0 }
+                shadow_alpha: 0.55
+            })
+            v.button_box("press", "", .Fixed { pt: w }, .Fixed { pt: h }, walls, .Preview)
+            v.describe_label("Play a press")
+            v.col("face", ui.Box { h: .Fixed { pt: h }, align: .Center }) { mut v =>
+                v.decorative()
+                v.spacer("lift", .Fixed { pt: 1.0 }, .Fixed { pt: 10.0 * zoom })
+                let dish = v.style(ui.Style {
+                    gradient: .Some(ui.Gradient { from: p.dish_top, to: p.dish_low, vertical: true })
+                    radius: 22.0 * zoom
+                    border_w: 1.0
+                    border: .Some(p.edge)
+                })
+                v.rect("top", ui.Box { w: .Fixed { pt: TOP_W * zoom }, h: .Fixed { pt: TOP_H * zoom }, style: dish })
+            }
+        }
+        let wash = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: sink, right: 0.0, bottom: 0.0 }, snap_children: true })
+        v.col("wash", ui.Box { style: wash }) { mut v =>
+            v.decorative()
+            v.image("blood", ui.Size { w: bloodclack.paint.KEY_ART_W * zoom, h: bloodclack.paint.KEY_ART_H * zoom }, blood)
+        }
+        let legend = v.style(ui.Style { pad: ui.Insets { left: (KEY_W * 0.5 + WELL - LEGEND.w * 0.5) * zoom, top: sink + (LEGEND_MIDDLE - LEGEND.h * 0.5) * zoom, right: 0.0, bottom: 0.0 }, snap_children: true })
+        v.col("legend", ui.Box { style: legend }) { mut v =>
+            v.decorative()
+            v.image("stain", ui.Size { w: LEGEND.w * zoom, h: LEGEND.h * zoom }, stain)
+        }
+    }
+}
+
+/// Corner of Apple's icon tile, as a share of its side.
+priv const ICON_CORNER: f32 = 185.0 / 824.0
+priv const ICON_MARK_H: f32 = 0.79
+
+/// The app icon: one black keycap, seen from above, with the mark in its dish. `size` is the
+/// side of the square.
+pub fn draw_icon(m: Model, mut v: ui.View<Msg>, size: f32) {
+    let p = plastic()
+    let walls = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: rgb(0x453b42), to: rgb(0x0b090a), vertical: true })
+        radius: size * ICON_CORNER
+        border_w: size * 0.006
+        border: .Some(rgb(0x54474e))
+    })
+    v.stack("icon", ui.Box { h: .Fixed { pt: size }, style: walls }) { mut v =>
+        let place = v.style(ui.Style { pad: ui.Insets { left: size * 0.09, top: size * 0.055, right: size * 0.09, bottom: size * 0.145 } })
+        v.col("place", ui.Box { h: .Fill, style: place }) { mut v =>
+            let dish = v.style(ui.Style {
+                gradient: .Some(ui.Gradient { from: rgb(0x120e10), to: p.dish_low, vertical: true })
+                radius: size * 0.17
+                border_w: size * 0.005
+                border: .Some(p.edge)
+            })
+            v.rect("dish", ui.Box { h: .Fill, style: dish })
+        }
+        let tall = size * ICON_MARK_H
+        let over = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: size * 0.075, right: 0.0, bottom: 0.0 } })
+        v.col("over", ui.Box { align: .Center, style: over }) { mut v =>
+            v.image("mark", ui.Size { w: tall * bloodclack.paint.MARK_W / bloodclack.paint.MARK_H, h: tall }, m.art.icon)
+        }
+    }
+}

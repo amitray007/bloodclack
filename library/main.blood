@@ -1,0 +1,15 @@
+namespace bloodclack.library
+
+/// Cuts the recordings into the packs that ship with the app.
+/// Usage: `blood run bloodclack.library.main -- INPUT_DIR OUT_DIR`.
+pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 2 {
+            std.sys.Stdio.eprintln("usage: library INPUT_DIR OUT_DIR")
+            return 2
+        }
+        write_packs(load_all(args[0])?.view_of(), args[1])?
+        0
+    }
+}

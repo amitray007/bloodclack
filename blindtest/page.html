@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodclack blind test</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f3;
+    --surface: #ffffff;
+    --text: #1b1a19;
+    --muted: #5f5b57;
+    --line: #dcd8d3;
+    --control: #efedea;
+    --control-hover: #e6e3df;
+    --accent: #c4161c;
+    --accent-text: #ffffff;
+    --focus: #c4161c;
+    --radius: 12px;
+    --radius-small: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111010;
+      --surface: #1a1918;
+      --text: #eeebe7;
+      --muted: #a8a29c;
+      --line: #34312e;
+      --control: #252321;
+      --control-hover: #2f2c2a;
+      --accent: #e5484d;
+      --accent-text: #160404;
+      --focus: #ff6b70;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 16px 64px; }
+  h1 { font-size: 24px; line-height: 32px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 17px; line-height: 24px; margin: 0; }
+  p { margin: 0; }
+  .intro { color: var(--muted); margin-bottom: 32px; }
+  .intro p + p { margin-top: 8px; }
+  .pair {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .pair header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .step { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .feel { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .live { margin-top: 24px; padding: 20px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); }
+  .live h2 { margin-bottom: 4px; }
+  .group { margin-bottom: 16px; }
+  .choices.wrap { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  .key { width: 100%; min-height: 72px; font-weight: 600; margin-bottom: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .key.down { border-color: var(--accent); background: var(--control-hover); }
+  .sliders { display: grid; grid-template-columns: auto minmax(0, 1fr) 7.5em; gap: 4px 16px; align-items: center; margin-bottom: 16px; font-size: 14px; }
+  .sliders input { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
+  .sliders input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-small); }
+  .sliders output { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .live .hint { margin-top: 12px; }
+  .players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border-radius: var(--radius-small);
+    border: 1px solid var(--line);
+    background: var(--control);
+    min-height: 44px;
+    padding: 0 16px;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+  button:hover { background: var(--control-hover); }
+  button:focus-visible, input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button:disabled { cursor: not-allowed; opacity: 0.5; }
+  .play { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; min-height: 56px; }
+  .play svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .play[aria-pressed="true"] { border-color: var(--accent); }
+  .meter { height: 2px; background: var(--line); border-radius: 1px; overflow: hidden; margin-top: 6px; }
+  .meter > div { height: 100%; width: 0; background: var(--accent); }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { font-size: 13px; color: var(--muted); margin-bottom: 8px; padding: 0; }
+  .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .choice { position: relative; }
+  .choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .choice span {
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    min-height: 44px; padding: 4px 8px; font-size: 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--surface);
+  }
+  .choice input:checked + span { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+  .neither { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--muted); min-height: 32px; }
+  .neither input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+  .reveal-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 24px; }
+  .primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  .primary:hover { background: var(--accent); filter: brightness(1.08); }
+  .hint { color: var(--muted); font-size: 13px; }
+  .answer { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+  .answer strong { font-weight: 600; }
+  .answer a { color: inherit; }
+  .verdict {
+    margin-top: 24px; padding: 20px; border-radius: var(--radius);
+    border: 1px solid var(--accent); background: var(--surface);
+  }
+  .verdict h2 { margin-bottom: 8px; }
+  .verdict p + p { margin-top: 8px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 480px) {
+    main { padding-top: 32px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bloodclack blind test</h1>
+  <div class="intro">
+    <p>Each pair has a real recording and a version played by the Blood sound engine. Both follow the same typing and are matched in loudness. The order inside each pair is random.</p>
+    <p>Use headphones or good speakers. Listen to both as often as you like, then pick. After Reveal you can type and change the sound live.</p>
+  </div>
+  <div id="pairs"></div>
+  <div class="reveal-row">
+    <button type="button" class="primary" id="reveal" disabled>Reveal</button>
+    <button type="button" id="download" hidden>Download results</button>
+    <button type="button" id="restart">Start over</button>
+    <span class="hint" id="progress" role="status"></span>
+  </div>
+  <section class="verdict" id="verdict" hidden aria-live="polite"></section>
+  <section class="live" id="live" aria-labelledby="live-title" hidden>
+    <h2 id="live-title">Play it live</h2>
+    <p class="feel">Type on your keyboard, or hold the key below. Blood reshapes every press as you make it. The page does not store or send what you type.</p>
+    <button type="button" class="key" id="key">Press</button>
+    <fieldset class="group">
+      <legend>Switch</legend>
+      <div class="choices wrap" id="banks"></div>
+    </fieldset>
+    <fieldset class="group">
+      <legend>Material</legend>
+      <div class="choices wrap" id="materials"></div>
+    </fieldset>
+    <div class="sliders">
+      <label for="tone">Tone</label><input type="range" id="tone" min="-1" max="1" step="0.05" value="0"><output for="tone" id="tone-out"></output>
+      <label for="force">Force</label><input type="range" id="force" min="0" max="1" step="0.05" value="0.5"><output for="force" id="force-out"></output>
+      <label for="pitch">Pitch</label><input type="range" id="pitch" min="-6" max="6" step="0.5" value="0"><output for="pitch" id="pitch-out"></output>
+    </div>
+    <button type="button" id="reset">Reset</button>
+    <p class="hint" id="live-status" role="status"></p>
+  </section>
+</main>
+<script>
+const PAIRS = "__PAIRS__";
+const BANKS = "__BANKS__";
+const ENGINE = "__ENGINE__";
+const STORE_KEY = "bloodclack-blind-test-2";
+const PLAY_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" rx="1" fill="currentColor"/></svg>';
+
+let audio = null;
+const buffers = new Map();
+let playing = null;
+
+function randomBit() {
+  const b = new Uint8Array(1);
+  crypto.getRandomValues(b);
+  return b[0] & 1;
+}
+
+function newSession() {
+  return {
+    started: new Date().toISOString(),
+    order: PAIRS.map(() => (randomBit() ? ["blood", "recorded"] : ["recorded", "blood"])),
+    answers: PAIRS.map(() => ({ choice: null, neither: false })),
+    revealed: false,
+  };
+}
+
+function loadSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && s.order && s.order.length === PAIRS.length) return s;
+  } catch (_) {}
+  return newSession();
+}
+
+function saveSession() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(session)); } catch (_) {}
+}
+
+let session = loadSession();
+
+function versionOf(pairIndex, kind) {
+  return PAIRS[pairIndex].versions.find((v) => v.kind === kind);
+}
+
+function bytesOf(base64) {
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
+
+async function ready() {
+  audio = audio || new AudioContext({ latencyHint: "interactive" });
+  if (audio.state === "suspended") await audio.resume();
+}
+
+async function bufferFor(pairIndex, kind) {
+  const key = pairIndex + ":" + kind;
+  if (!buffers.has(key)) {
+    buffers.set(key, await audio.decodeAudioData(bytesOf(versionOf(pairIndex, kind).wav).buffer));
+  }
+  return buffers.get(key);
+}
+
+function stopPlaying() {
+  if (!playing) return;
+  playing.source.onended = null;
+  try { playing.source.stop(); } catch (_) {}
+  cancelAnimationFrame(playing.frame);
+  setPlayButton(playing.button, false);
+  playing = null;
+}
+
+function setPlayButton(button, on) {
+  button.setAttribute("aria-pressed", on ? "true" : "false");
+  button.querySelector(".icon").innerHTML = on ? STOP_ICON : PLAY_ICON;
+  if (!on) button.parentElement.querySelector(".meter > div").style.width = "0";
+}
+
+async function toggle(button, pairIndex, slot) {
+  const wasThis = playing && playing.button === button;
+  stopPlaying();
+  if (wasThis) return;
+  await ready();
+  const buffer = await bufferFor(pairIndex, session.order[pairIndex][slot]);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  const startedAt = audio.currentTime;
+  source.start();
+  const bar = button.parentElement.querySelector(".meter > div");
+  playing = { source, button, frame: 0 };
+  setPlayButton(button, true);
+  const tick = () => {
+    const t = Math.min(1, (audio.currentTime - startedAt) / buffer.duration);
+    bar.style.width = (t * 100).toFixed(1) + "%";
+    if (playing && playing.source === source) playing.frame = requestAnimationFrame(tick);
+  };
+  tick();
+  source.onended = () => { if (playing && playing.source === source) stopPlaying(); };
+}
+
+function renderPairs() {
+  const root = document.getElementById("pairs");
+  root.innerHTML = "";
+  PAIRS.forEach((pair, i) => {
+    const el = document.createElement("section");
+    el.className = "pair";
+    el.setAttribute("aria-labelledby", "pair-" + i);
+    el.innerHTML = `
+      <header><span class="step">${i + 1} of ${PAIRS.length}</span><h2 id="pair-${i}">${pair.style}</h2></header>
+      <p class="feel">${pair.hint}</p>
+      <div class="players">
+        ${["A", "B"].map((name, slot) => `
+          <div>
+            <button type="button" class="play" data-slot="${slot}" aria-pressed="false" aria-label="Play ${name}, ${pair.style}">
+              <span class="icon">${PLAY_ICON}</span><span>${name}</span>
+            </button>
+            <div class="meter"><div></div></div>
+          </div>`).join("")}
+      </div>
+      <fieldset>
+        <legend>Which sounds better?</legend>
+        <div class="choices">
+          ${[["A", "A"], ["same", "No difference"], ["B", "B"]].map(([value, label]) => `
+            <label class="choice"><input type="radio" name="choice-${i}" value="${value}"><span>${label}</span></label>`).join("")}
+        </div>
+        <label class="neither"><input type="checkbox" name="neither-${i}"> Neither is good enough</label>
+      </fieldset>
+      <div class="answer" hidden></div>`;
+    el.querySelectorAll(".play").forEach((b) => b.addEventListener("click", () => toggle(b, i, Number(b.dataset.slot))));
+    const answer = session.answers[i];
+    el.querySelectorAll(`input[name="choice-${i}"]`).forEach((input) => {
+      input.checked = answer.choice === input.value;
+      input.addEventListener("change", () => { answer.choice = input.value; saveSession(); update(); });
+    });
+    const neither = el.querySelector(`input[name="neither-${i}"]`);
+    neither.checked = answer.neither;
+    neither.addEventListener("change", () => { answer.neither = neither.checked; saveSession(); });
+    root.appendChild(el);
+  });
+}
+
+function pickedKind(i) {
+  const c = session.answers[i].choice;
+  if (c === "same" || c === null) return c;
+  return session.order[i][c === "A" ? 0 : 1];
+}
+
+function results() {
+  return {
+    test: "bloodclack blind test 2",
+    started: session.started,
+    finished: new Date().toISOString(),
+    pairs: PAIRS.map((p, i) => ({
+      style: p.style,
+      a: session.order[i][0],
+      b: session.order[i][1],
+      choice: session.answers[i].choice,
+      preferred: pickedKind(i),
+      neither_good_enough: session.answers[i].neither,
+      recording: p.source,
+    })),
+  };
+}
+
+const KIND_NAMES = { recorded: "the recording", blood: "Blood" };
+
+function lost(pairIndexes) {
+  return pairIndexes.filter((i) => pickedKind(i) === "recorded").map((i) => PAIRS[i].style);
+}
+
+function groupText(label, pairIndexes) {
+  const losses = lost(pairIndexes);
+  const held = pairIndexes.length - losses.length;
+  const tail = losses.length ? ` The recording won for: ${losses.join(", ")}.` : "";
+  return `<p>${label}: Blood was as good or better in ${held} of ${pairIndexes.length}.${tail}</p>`;
+}
+
+function verdictText() {
+  const all = PAIRS.map((_, i) => i);
+  const reshaped = all.filter((i) => PAIRS[i].reshaped);
+  const neither = session.answers.filter((a) => a.neither).length;
+  const held = PAIRS.length - lost(all).length;
+  const weak = neither > 0
+    ? `<p>You marked ${neither} ${neither === 1 ? "pair" : "pairs"} as not good enough.</p>`
+    : "";
+  return `<h2>Blood was as good or better in ${held} of ${PAIRS.length} pairs</h2>`
+    + groupText("Played back as recorded", all.filter((i) => !PAIRS[i].reshaped))
+    + groupText("Reshaped", reshaped) + weak;
+}
+
+function update() {
+  const done = session.answers.filter((a) => a.choice !== null).length;
+  const reveal = document.getElementById("reveal");
+  reveal.disabled = done < PAIRS.length;
+  document.getElementById("progress").textContent = session.revealed
+    ? "Results are saved in this browser."
+    : `${done} of ${PAIRS.length} picked`;
+  if (!session.revealed) return;
+  reveal.hidden = true;
+  document.getElementById("download").hidden = false;
+  document.querySelectorAll(".pair").forEach((el, i) => {
+    const [a, b] = session.order[i];
+    const src = PAIRS[i].source;
+    const box = el.querySelector(".answer");
+    box.hidden = false;
+    box.innerHTML = `<p>A was <strong>${KIND_NAMES[a]}</strong>, B was <strong>${KIND_NAMES[b]}</strong>. ${pickedKind(i) === "same" ? "You heard no difference." : `You preferred <strong>${KIND_NAMES[pickedKind(i)]}</strong>.`}</p>
+      <p class="hint">Recording: <a href="${src.url}" target="_blank" rel="noopener">${src.title}</a> by ${src.author}, ${src.licence}. ${PAIRS[i].events} key events.</p>`;
+    el.querySelectorAll("input").forEach((input) => { input.disabled = true; });
+  });
+  const verdict = document.getElementById("verdict");
+  verdict.hidden = false;
+  verdict.innerHTML = verdictText();
+  openLive();
+}
+
+document.getElementById("reveal").addEventListener("click", () => {
+  stopPlaying();
+  session.revealed = true;
+  session.results = results();
+  saveSession();
+  update();
+});
+
+document.getElementById("download").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(session.results || results(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "bloodclack-blind-test-results.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById("restart").addEventListener("click", () => {
+  stopPlaying();
+  session = newSession();
+  saveSession();
+  document.getElementById("reveal").hidden = false;
+  document.getElementById("download").hidden = true;
+  document.getElementById("verdict").hidden = true;
+  document.getElementById("live").hidden = true;
+  renderPairs();
+  update();
+});
+
+const MATERIALS = ["As recorded", "Soft plastic"];
+const SAMPLE_RATE = 48000;
+const LONGEST_PRESS = SAMPLE_RATE;
+const WAV_HEADER = 44;
+const live = { engine: null, bank: 0, material: 0, last: { down: 0xffffffff, up: 0xffffffff }, held: new Set() };
+const slider = (id) => document.getElementById(id);
+
+function optionList(root, name, labels, onPick) {
+  root.innerHTML = labels.map((label, i) => `
+    <label class="choice"><input type="radio" name="${name}" value="${i}"${i === 0 ? " checked" : ""}><span>${label}</span></label>`).join("");
+  root.addEventListener("change", (e) => onPick(Number(e.target.value)));
+}
+
+/** Loads the Blood engine and copies every press into its memory once. */
+async function loadEngine() {
+  const { instance } = await WebAssembly.instantiate(bytesOf(ENGINE), {});
+  const e = instance.exports;
+  if (e.__wasm_call_ctors) e.__wasm_call_ctors();
+  const store = (base64) => {
+    const bytes = bytesOf(base64);
+    const pcm = new Int16Array(bytes.buffer, WAV_HEADER);
+    const at = e.blood_alloc(pcm.length * 4, 16) >>> 0;
+    const view = new Float32Array(e.memory.buffer, at, pcm.length);
+    for (let i = 0; i < pcm.length; i++) view[i] = pcm[i] / 32768;
+    return { at, frames: pcm.length };
+  };
+  const banks = BANKS.map((b) => ({ down: b.down.map(store), up: b.up.map(store) }));
+  return { exports: e, banks, out: e.blood_alloc(LONGEST_PRESS * 4, 16) >>> 0 };
+}
+
+function randomSeed() {
+  return 1 + Math.floor(Math.random() * 0xfffffffe);
+}
+
+async function strike(travel) {
+  await ready();
+  if (!live.engine) return;
+  const { exports: e, banks, out } = live.engine;
+  const presses = banks[live.bank][travel];
+  const k = e.bc_next_sample(presses.length, live.last[travel], randomSeed()) >>> 0;
+  live.last[travel] = k;
+  const press = presses[k];
+  const frames = e.bc_shape_press(press.at, press.frames, out, LONGEST_PRESS, live.material,
+    slider("tone").valueAsNumber, slider("force").valueAsNumber, slider("pitch").valueAsNumber, randomSeed(), SAMPLE_RATE) >>> 0;
+  const buffer = audio.createBuffer(1, frames, SAMPLE_RATE);
+  buffer.copyToChannel(new Float32Array(e.memory.buffer, out, frames), 0);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  source.start();
+}
+
+function setKey(down) {
+  document.getElementById("key").classList.toggle("down", down);
+}
+
+function hold(id) {
+  if (live.held.has(id)) return;
+  live.held.add(id);
+  setKey(true);
+  strike("down");
+}
+
+function release(id) {
+  if (!live.held.delete(id)) return;
+  setKey(live.held.size > 0);
+  strike("up");
+}
+
+function releaseAll() {
+  live.held.clear();
+  setKey(false);
+}
+
+function signed(v, unit) {
+  return v === 0 ? "as recorded" : `${v > 0 ? "+" : "-"}${Math.abs(v)}${unit}`;
+}
+
+function showSliders() {
+  const force = Math.round((slider("force").valueAsNumber - 0.5) * 200);
+  slider("tone-out").textContent = signed(Math.round(slider("tone").valueAsNumber * 100), "%");
+  slider("force-out").textContent = signed(force, "%");
+  slider("pitch-out").textContent = signed(slider("pitch").valueAsNumber, " semitones");
+}
+
+async function openLive() {
+  document.getElementById("live").hidden = false;
+  if (live.engine) return;
+  const status = document.getElementById("live-status");
+  try {
+    live.engine = await loadEngine();
+  } catch (error) {
+    status.textContent = `The live engine did not start: ${error.message}`;
+  }
+}
+
+function liveIsOpen() {
+  return !document.getElementById("live").hidden;
+}
+
+/** Keys that move focus or a slider keep their normal job. */
+function isTypingKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (e.key === "Tab" || e.key.startsWith("Arrow") || e.key === "Escape") return false;
+  return !((e.key === " " || e.key === "Enter") && e.target.closest("button, input, a"));
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!liveIsOpen() || e.repeat || !isTypingKey(e)) return;
+  if (e.key === " ") e.preventDefault();
+  hold(e.code);
+});
+document.addEventListener("keyup", (e) => release(e.code));
+window.addEventListener("blur", releaseAll);
+
+const key = document.getElementById("key");
+key.addEventListener("pointerdown", (e) => { key.setPointerCapture(e.pointerId); hold("pointer"); });
+key.addEventListener("pointerup", () => release("pointer"));
+key.addEventListener("pointercancel", () => release("pointer"));
+key.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) hold(e.code); });
+
+optionList(document.getElementById("banks"), "bank", BANKS.map((b) => b.name), (i) => { live.bank = i; });
+optionList(document.getElementById("materials"), "material", MATERIALS, (i) => { live.material = i; });
+["tone", "force", "pitch"].forEach((id) => slider(id).addEventListener("input", showSliders));
+document.getElementById("reset").addEventListener("click", () => {
+  slider("tone").value = 0;
+  slider("force").value = 0.5;
+  slider("pitch").value = 0;
+  document.querySelector('input[name="material"][value="0"]').checked = true;
+  live.material = 0;
+  showSliders();
+});
+
+showSliders();
+renderPairs();
+update();
+</script>
+</body>
+</html>

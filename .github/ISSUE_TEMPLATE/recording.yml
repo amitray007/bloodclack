@@ -1,0 +1,41 @@
+name: Send a switch recording
+description: Offer a recording of your own switch
+title: "Recording: "
+labels: ["recording"]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link to the recording
+      description: WAV or FLAC works best. 20 seconds of typing with small gaps between the keys is enough.
+    validations:
+      required: true
+  - type: input
+    id: switch
+    attributes:
+      label: Switch
+      placeholder: Gateron Yellow, lubed
+    validations:
+      required: true
+  - type: input
+    id: keyboard
+    attributes:
+      label: Keyboard and keycaps
+  - type: input
+    id: microphone
+    attributes:
+      label: Microphone and its distance from the keys
+  - type: dropdown
+    id: licence
+    attributes:
+      label: Licence
+      options: ["CC0 1.0", "CC BY 4.0"]
+    validations:
+      required: true
+  - type: checkboxes
+    id: own
+    attributes:
+      label: Source
+      options:
+        - label: I made this recording myself.
+          required: true

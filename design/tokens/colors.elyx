@@ -1,0 +1,27 @@
+// The app's own values, from app/look.blood. Blood marks what is live; stem colours are facts.
+export colors = tokens {
+  canvas: #1e1b20,
+  bg: #0c0b0d,
+  sidebar: #131115,
+  card: #1d1a1f,
+  card-low: #151317,
+  raised: #29252c,
+  line: #322d35,
+  edge: #4a434d,
+  well: #080608,
+  ink: #f6f2f4,
+  muted: #b0a7ad,
+  faint: #8f868c,
+  red: #dc2626,
+  red-light: #f25555,
+  blood-top: #d8262b,
+  blood-low: #6d0a10
+}
+
+export stems = tokens {
+  creamy: #e9c23f,
+  thock: #9a929c,
+  click: #35b58c,
+  tactile: #9b6239,
+  linear: #6b6470
+}

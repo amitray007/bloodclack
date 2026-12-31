@@ -1,0 +1,15 @@
+namespace bloodclack.library
+
+test "the common target keeps the peakiest clip under the ceiling" {
+    let levels: Vec<ClipLevel> = [ClipLevel { lufs: -30.0, peak_dbfs: -10.0 }, ClipLevel { lufs: -25.0, peak_dbfs: -3.0 }]
+    // The second clip can rise 2 dB before its peak meets -1 dBFS.
+    assert common_target_lufs(-20.0, -1.0, levels.view_of()) == -23.0
+    assert common_target_lufs(-26.0, -1.0, levels.view_of()) == -26.0
+}
+
+test "scaling by the measured gap lands on the target loudness" {
+    let samples = bloodclack.engine.test_typing(48000, [(4800, 0.5), (24000, 0.4)])
+    let before = integrated_lufs(samples.view_of(), 48000)
+    let after = integrated_lufs(scaled(samples.view_of(), -24.0 - before).view_of(), 48000)
+    assert std.f32.abs(after + 24.0) < 0.05
+}
