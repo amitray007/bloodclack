@@ -1,0 +1,293 @@
+import "tokens/colors.elyx" as colorTokens
+import "images/stain-creamy.png" as creamyStain
+import "images/stain-thock.png" as thockStain
+import "images/stain-click.png" as clickStain
+import "images/stain-tactile.png" as tactileStain
+import "images/stain-linear.png" as linearStain
+
+// The README's picture of the five blood types.
+stains = frame {
+  left: 0px,
+  top: 0px,
+  width: 1200px,
+  height: 380px,
+  layout: {stack: {justify-content: .space-between}},
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [
+        stop(0%, colorTokens.colors.card),
+        stop(100%, colorTokens.colors.bg)
+      ]
+    }
+  },
+  border: colorTokens.colors.line,
+  corner-radius: 28px,
+  padding: [28px, 24px],
+  children: [creamy, thock, click, tactile, linear],
+
+  creamy = frame {
+    width: 224px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+    children: [stain, head, made, nature],
+
+    stain = frame {
+      width: 200px,
+      height: 200px,
+      fill: {image: {ref: creamyStain, sizing: .stretch}}
+    }
+
+    head = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [title, label],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Creamy",
+        font-size: 24,
+        font-style: "Bold"
+      }
+
+      label = frame {
+        layout: {stack: {}},
+        fill: #f1e9df,
+        corner-radius: 5px,
+        padding: [1px, 7px],
+        children: kind,
+
+        kind = text {
+          fill: #7d0c12,
+          contents: "L−",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    made = text {
+      fill: colorTokens.colors.muted,
+      contents: "Gateron Yellow, lubed",
+      font-size: 14
+    }
+
+    nature = text {
+      fill: colorTokens.colors.ink,
+      contents: "Smooth and soft.\nOver in a blink.",
+      font-size: 15,
+      line-height: 1.3,
+      align: .center
+    }
+  }
+
+  thock = frame {
+    width: 224px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+    children: [stain, head, made, nature],
+
+    stain = frame {
+      width: 200px,
+      height: 200px,
+      fill: {image: {ref: thockStain, sizing: .stretch}}
+    }
+
+    head = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [title, label],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Thock",
+        font-size: 24,
+        font-style: "Bold"
+      }
+
+      label = frame {
+        layout: {stack: {}},
+        fill: #f1e9df,
+        corner-radius: 5px,
+        padding: [1px, 7px],
+        children: kind,
+
+        kind = text {
+          fill: #7d0c12,
+          contents: "O−",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    made = text {
+      fill: colorTokens.colors.muted,
+      contents: "Switch not named",
+      font-size: 14
+    }
+
+    nature = text {
+      fill: colorTokens.colors.ink,
+      contents: "Dark and heavy.\nRings the longest.",
+      font-size: 15,
+      line-height: 1.3,
+      align: .center
+    }
+  }
+
+  click = frame {
+    width: 224px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+    children: [stain, head, made, nature],
+
+    stain = frame {
+      width: 200px,
+      height: 200px,
+      fill: {image: {ref: clickStain, sizing: .stretch}}
+    }
+
+    head = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [title, label],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Click",
+        font-size: 24,
+        font-style: "Bold"
+      }
+
+      label = frame {
+        layout: {stack: {}},
+        fill: #f1e9df,
+        corner-radius: 5px,
+        padding: [1px, 7px],
+        children: kind,
+
+        kind = text {
+          fill: #7d0c12,
+          contents: "C+",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    made = text {
+      fill: colorTokens.colors.muted,
+      contents: "Kailh Box Jade",
+      font-size: 14
+    }
+
+    nature = text {
+      fill: colorTokens.colors.ink,
+      contents: "Thin and bright.\nAll spray.",
+      font-size: 15,
+      line-height: 1.3,
+      align: .center
+    }
+  }
+
+  tactile = frame {
+    width: 224px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+    children: [stain, head, made, nature],
+
+    stain = frame {
+      width: 200px,
+      height: 200px,
+      fill: {image: {ref: tactileStain, sizing: .stretch}}
+    }
+
+    head = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [title, label],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Tactile",
+        font-size: 24,
+        font-style: "Bold"
+      }
+
+      label = frame {
+        layout: {stack: {}},
+        fill: #f1e9df,
+        corner-radius: 5px,
+        padding: [1px, 7px],
+        children: kind,
+
+        kind = text {
+          fill: #7d0c12,
+          contents: "T−",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    made = text {
+      fill: colorTokens.colors.muted,
+      contents: "Brown switches",
+      font-size: 14
+    }
+
+    nature = text {
+      fill: colorTokens.colors.ink,
+      contents: "The darkest blood,\nfull of clots.",
+      font-size: 15,
+      line-height: 1.3,
+      align: .center
+    }
+  }
+
+  linear = frame {
+    width: 224px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+    children: [stain, head, made, nature],
+
+    stain = frame {
+      width: 200px,
+      height: 200px,
+      fill: {image: {ref: linearStain, sizing: .stretch}}
+    }
+
+    head = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [title, label],
+
+      title = text {
+        fill: colorTokens.colors.ink,
+        contents: "Linear",
+        font-size: 24,
+        font-style: "Bold"
+      }
+
+      label = frame {
+        layout: {stack: {}},
+        fill: #f1e9df,
+        corner-radius: 5px,
+        padding: [1px, 7px],
+        children: kind,
+
+        kind = text {
+          fill: #7d0c12,
+          contents: "L+",
+          font-size: 16,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    made = text {
+      fill: colorTokens.colors.muted,
+      contents: "Gateron Black",
+      font-size: 14
+    }
+
+    nature = text {
+      fill: colorTokens.colors.ink,
+      contents: "Goes down bright,\ncomes up dark.",
+      font-size: 15,
+      line-height: 1.3,
+      align: .center
+    }
+  }
+}
