@@ -9,6 +9,7 @@ pub const SHORTCUT_PICKED: u32 = 16
 pub const SHORTCUT_KEPT: u32 = 32
 pub const PANEL_CLICKED: u32 = 64
 pub const PANEL_LEFT: u32 = 128
+pub const SHORTCUT_REMOVED: u32 = 256
 
 pub extern service Mac {
     /// Opens the sound output and the key thread. False when there is no sound output.

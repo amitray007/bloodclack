@@ -163,11 +163,14 @@ priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridg
     if m.recording && news & bloodclack.bridge.SHORTCUT_PICKED != 0 {
         pick_shortcut(mut m, bloodclack.bridge.Mac.picked_shortcut())
     }
+    if m.recording && news & bloodclack.bridge.SHORTCUT_REMOVED != 0 {
+        set_shortcut(mut m, NO_SHORTCUT)
+    }
 }
 
 /// Takes the shortcut into use, or keeps listening and says why not.
 priv fn pick_shortcut(mut m: Model, shortcut: u32) needs { bloodclack.bridge.Mac } {
-    if shortcut != NO_SHORTCUT && !is_safe_shortcut(shortcut) {
+    if !is_safe_shortcut(shortcut) {
         m.refusal = .Some(.TooPlain)
         return
     }
@@ -175,6 +178,10 @@ priv fn pick_shortcut(mut m: Model, shortcut: u32) needs { bloodclack.bridge.Mac
         m.refusal = .Some(.Taken)
         return
     }
+    set_shortcut(mut m, shortcut)
+}
+
+priv fn set_shortcut(mut m: Model, shortcut: u32) needs { bloodclack.bridge.Mac } {
     m.settings.shortcut = shortcut
     m.shortcut_name = name_of(shortcut)
     m.recording = false

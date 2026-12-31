@@ -26,6 +26,8 @@ test "a shortcut needs two modifiers or a function key, so it cannot take over C
     assert !is_safe_shortcut(command | 8)
     assert !is_safe_shortcut(command | shift | 6)
     assert !is_safe_shortcut(1)
+    // Plain A has key code 0, the same number as no shortcut.
+    assert !is_safe_shortcut(0)
     assert shortcut_text(control | option | shift | command | 1, "S") == "⌃⌥⇧⌘S"
     for line in ["shortcut = 264\n", "shortcut = 99999\n", "shortcut = S\n"] {
         assert Settings.from_text(line, files().view_of()).shortcut == NO_SHORTCUT

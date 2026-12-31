@@ -17,7 +17,7 @@
 
 enum { TRAVELS = 2, SLOTS = 16, MAX_FRAMES = 13000, VOICES = 24, QUEUE = 256 };
 enum { DOWN = 0, UP = 1 };
-enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8, SHORTCUT_PICKED = 16, SHORTCUT_KEPT = 32, PANEL_CLICKED = 64, PANEL_LEFT = 128 };
+enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8, SHORTCUT_PICKED = 16, SHORTCUT_KEPT = 32, PANEL_CLICKED = 64, PANEL_LEFT = 128, SHORTCUT_REMOVED = 256 };
 static const double kSampleRate = 48000.0;
 static const UInt32 kBufferFrames = 128;
 static const double kIdleSeconds = 20.0;
@@ -65,11 +65,21 @@ static Voice g_voices[VOICES];
 static uint32_t g_next_voice = 0, g_next_slot[TRAVELS] = {0, 0};
 static _Atomic float g_gain = 1.0f, g_width = 0.35f;
 static atomic_bool g_on = true, g_running = false;
+static bool g_output_ready = false;
 static _Atomic double g_last_hit = 0.0;
 static os_unfair_lock g_output_lock = OS_UNFAIR_LOCK_INIT;
 static AudioUnit g_output;
 
 static double now_seconds(void) { return CACurrentMediaTime(); }
+
+// The position of a key can give away which key it was, so no hit outlives its use: not in the
+// queue, not in a finished voice, and not while there is no output to play it.
+static void forget_hits(void) {
+    os_unfair_lock_lock(&g_hit_lock);
+    memset(g_hits, 0, sizeof g_hits);
+    atomic_store(&g_hit_tail, atomic_load(&g_hit_head));
+    os_unfair_lock_unlock(&g_hit_lock);
+}
 
 static void start_voice(Hit hit) {
     Bank *bank = &g_banks[atomic_load(&g_live_bank)];
@@ -94,7 +104,11 @@ static float soft_limit(float x) {
 static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *time,
                        UInt32 bus, UInt32 frames, AudioBufferList *out) {
     uint32_t tail = atomic_load(&g_hit_tail);
-    while (tail != atomic_load(&g_hit_head)) start_voice(g_hits[tail++ % QUEUE]);
+    while (tail != atomic_load(&g_hit_head)) {
+        Hit *hit = &g_hits[tail++ % QUEUE];
+        start_voice(*hit);
+        *hit = (Hit){0};
+    }
     atomic_store(&g_hit_tail, tail);
 
     float *left = out->mBuffers[0].mData, *right = out->mBuffers[1].mData;
@@ -106,6 +120,7 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
             left[i] += voice->pcm[voice->at] * voice->left;
             right[i] += voice->pcm[voice->at] * voice->right;
         }
+        if (voice->at >= voice->frames) voice->left = voice->right = 0;
     }
     float gain = atomic_load(&g_gain);
     for (UInt32 i = 0; i < frames; i++) {
@@ -131,12 +146,18 @@ static bool open_output(void) {
     AudioUnitSetProperty(g_output, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callback, sizeof callback);
     // A short buffer keeps the delay low. A device that refuses keeps its own size.
     AudioUnitSetProperty(g_output, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &kBufferFrames, sizeof kBufferFrames);
-    return AudioUnitInitialize(g_output) == noErr;
+    g_output_ready = AudioUnitInitialize(g_output) == noErr;
+    return g_output_ready;
 }
 
 static void start_output(void) {
     os_unfair_lock_lock(&g_output_lock);
-    if (g_output && !atomic_load(&g_running)) atomic_store(&g_running, AudioOutputUnitStart(g_output) == noErr);
+    if (g_output && !atomic_load(&g_running)) {
+        // A Mac that had no output device at launch may have one now.
+        if (!g_output_ready) g_output_ready = AudioUnitInitialize(g_output) == noErr;
+        atomic_store(&g_running, g_output_ready && AudioOutputUnitStart(g_output) == noErr);
+    }
+    if (!atomic_load(&g_running)) forget_hits();
     os_unfair_lock_unlock(&g_output_lock);
 }
 
@@ -147,12 +168,15 @@ static void stop_output_when_idle(void) {
     if (atomic_load(&g_running) && idle) {
         AudioOutputUnitStop(g_output);
         atomic_store(&g_running, false);
+        forget_hits();
     }
     os_unfair_lock_unlock(&g_output_lock);
 }
 
 static void play(uint8_t travel, float pan, float level) {
     if (!atomic_load(&g_on)) return;
+    // Before the hit is queued, so the idle check cannot stop the output and lose it.
+    atomic_store(&g_last_hit, now_seconds());
     os_unfair_lock_lock(&g_hit_lock);
     uint32_t head = atomic_load(&g_hit_head);
     if (head - atomic_load(&g_hit_tail) < QUEUE) {
@@ -160,7 +184,6 @@ static void play(uint8_t travel, float pan, float level) {
         atomic_store(&g_hit_head, head + 1);
     }
     os_unfair_lock_unlock(&g_hit_lock);
-    atomic_store(&g_last_hit, now_seconds());
     if (!atomic_load(&g_running)) start_output();
 }
 
@@ -240,6 +263,7 @@ static bool modifier_is_down(int64_t key, CGEventFlags flags) {
     }
 }
 
+static const int64_t kCapsLockHold = 90 * NSEC_PER_MSEC;
 static CFMachPortRef g_tap;
 
 static void on_mouse(CGEventType type, CGEventRef event) {
@@ -249,6 +273,14 @@ static void on_mouse(CGEventType type, CGEventRef event) {
     bool down = type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown;
     atomic_store(&g_last_click, now_seconds());
     play(down ? DOWN : UP, fmaxf(-1.0f, fminf(1.0f, 2.0f * across - 1.0f)), kMouseLevel);
+}
+
+static void on_key(bool down, float pan) {
+    play(down ? DOWN : UP, pan, 1.0f);
+    if (!atomic_load(&g_window_open)) return;
+    if (down) atomic_fetch_or(&g_news, KEY_IS_DOWN);
+    else atomic_fetch_and(&g_news, ~KEY_IS_DOWN);
+    wake_app();
 }
 
 static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *ctx) {
@@ -263,11 +295,11 @@ static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     if (type == kCGEventKeyDown && CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat)) return event;
     int64_t key = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
     bool down = type == kCGEventKeyDown || (type == kCGEventFlagsChanged && modifier_is_down(key, CGEventGetFlags(event)));
-    play(down ? DOWN : UP, pan_of(key), 1.0f);
-    if (atomic_load(&g_window_open)) {
-        if (down) atomic_fetch_or(&g_news, KEY_IS_DOWN);
-        else atomic_fetch_and(&g_news, ~KEY_IS_DOWN);
-        wake_app();
+    float pan = pan_of(key);
+    on_key(down, pan);
+    if (key == kVK_CapsLock) {
+        // macOS reports a change of Caps Lock, never its release.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kCapsLockHold), dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{ on_key(false, pan); });
     }
     return event;
 }
@@ -359,7 +391,11 @@ static NSEvent *record(NSEvent *event) {
         return nil;
     }
     bool remove = plain && (event.keyCode == kVK_Delete || event.keyCode == kVK_ForwardDelete);
-    atomic_store(&g_picked, remove ? 0 : (event.keyCode & KEY_CODE) | modifiers);
+    if (remove) {
+        tell(SHORTCUT_REMOVED);
+        return nil;
+    }
+    atomic_store(&g_picked, (event.keyCode & KEY_CODE) | modifiers);
     tell(SHORTCUT_PICKED);
     return nil;
 }
