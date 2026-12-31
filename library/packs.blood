@@ -1,0 +1,37 @@
+/// A pack is one switch on disk: `<file>/down-0.wav`, `<file>/up-0.wav` and so on.
+namespace bloodclack.library
+
+pub fn write_packs(loaded: [Loaded], dir: str) needs { std.sys.Fs } fails { std.sys.IoError, audio.Error } {
+    let banks = levelled(loaded)
+    for i in 0..loaded.len() {
+        let folder = std.path.join(dir, loaded[i].source.file)
+        std.sys.Fs.make_dir_all(folder)?
+        write_presses(folder, "down", banks[i].downs.view_of())?
+        write_presses(folder, "up", banks[i].ups.view_of())?
+    }
+}
+
+priv fn write_presses(folder: str, travel: str, presses: [Vec<f32>]) needs { std.sys.Fs } fails { std.sys.IoError, audio.Error } {
+    for i in 0..presses.len() {
+        std.sys.Fs.write(press_path(folder, travel, i), audio.encode_wav_mono_i16(presses[i].view_of(), SAMPLE_RATE)?)?
+    }
+}
+
+pub fn read_pack(dir: str, file: str) -> bloodclack.engine.Bank needs { std.sys.Fs } fails { std.sys.IoError, audio.Error } {
+    let folder = std.path.join(dir, file)
+    bloodclack.engine.Bank { downs: read_presses(folder, "down")?, ups: read_presses(folder, "up")? }
+}
+
+priv fn read_presses(folder: str, travel: str) -> Vec<Vec<f32>> needs { std.sys.Fs } fails { std.sys.IoError, audio.Error } {
+    let presses: Vec<Vec<f32>> = []
+    while std.sys.Fs.exists(press_path(folder, travel, presses.len()))? {
+        let path = press_path(folder, travel, presses.len())
+        let wav = std.sys.Fs.read(path)?
+        presses.push(decoded(path, wav.view_of())?)
+    }
+    presses
+}
+
+priv fn press_path(folder: str, travel: str, index: u64) -> str {
+    std.path.join(folder, "$travel-$index.wav")
+}

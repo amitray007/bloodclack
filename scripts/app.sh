@@ -1,0 +1,22 @@
+#!/bin/sh
+# Builds dist/Bloodclack.app. Needs ffmpeg, Xcode's command line tools and the pinned compiler.
+set -eu
+cd "$(dirname "$0")/.."
+app=dist/Bloodclack.app
+input=build/recordings
+
+mkdir -p "$input"
+for f in recordings/source/*; do
+  name=$(basename "$f")
+  ffmpeg -nostdin -loglevel error -y -i "$f" -ac 1 -ar 48000 -c:a pcm_s24le "$input/${name%.*}.wav"
+done
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+blood run bloodclack.library.main --release -- "$input" "$app/Contents/Resources/switches"
+blood build bloodclack.app.main --release -o "$app/Contents/MacOS/Bloodclack"
+cp bridge/Info.plist "$app/Contents/Info.plist"
+cp recordings/SOURCES.md LICENSE "$app/Contents/Resources/"
+# Ad-hoc by default. macOS then forgets the Input Monitoring permission after each rebuild.
+codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
+echo "Open $app"

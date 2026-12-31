@@ -2,9 +2,11 @@
 
 Mechanical keyboard sounds for your Mac, written in [Blood](https://blood-lang.org).
 
-**Status: there is no app yet.** The sound engine works, and a local test page plays it. The page has four blind pairs, each a recording against the engine. After you pick, you can type and change the material, tone, force and pitch live.
+**Status: early.** There is a first Mac app with five switches. It has no signed download yet, so you build it yourself.
 
-To build the page, install the Blood compiler that `package.blood` pins, `ffmpeg` and `wasm-ld` (from `lld` or a Rust toolchain). Run `scripts/blind-test.sh`, then open `build/blind-test/index.html`. The recordings and their licences are listed in [recordings/SOURCES.md](recordings/SOURCES.md).
+You need the Blood compiler that `package.blood` pins, `ffmpeg` and Xcode's command line tools. Run `scripts/app.sh`, then open `dist/Bloodclack.app`. macOS asks for Input Monitoring permission, and asks again after each rebuild. The recordings and their licences are listed in [recordings/SOURCES.md](recordings/SOURCES.md).
+
+Bluetooth headphones add their own delay, which an app cannot remove. Use speakers or wired headphones to judge the timing.
 
 ## The idea
 
@@ -12,19 +14,25 @@ Bloodclack cuts openly licensed recordings into single key presses, and Blood re
 
 The first version calculated every sound from the parts of a switch. In a [blind test](docs/plan.md#first-experiment-the-blind-test), recordings won all three pairs, so the calculated sounds are gone.
 
+## What works
+
+- Five switches: creamy, thock, click, tactile and linear
+- Separate sounds for key down and key up, with small differences between presses
+- Soft plastic, tone, force and pitch, changed live
+- Stereo placement, so keys on the left sound from the left
+- A key on screen that moves as you type
+- A menu bar item to turn the sound on and off
+
 ## Planned for the first release
 
-- About 12 switches and an editor for your own
-- Separate sounds for key down and key up
+- About 12 switches
 - Mouse clicks
-- Stereo placement, so keys on the left sound from the left
-- Tone and pitch control, with small differences between presses
-- A key on screen that moves as you type
-- A menu bar app with an on/off shortcut
+- An on/off shortcut
+- Sharing a switch as text
 
 ## Privacy
 
-macOS asks for Input Monitoring permission before any app can notice your keys. Bloodclack will not store what you type, collect analytics or use the internet.
+macOS asks for Input Monitoring permission before any app can notice your keys. Bloodclack does not store what you type, collect analytics or use the internet. All the code that sees a key is in [bridge/bridge.m](bridge/bridge.m): it keeps only "down or up" and a left-right position. Password fields that block key access stay silent.
 
 ## Contributing
 

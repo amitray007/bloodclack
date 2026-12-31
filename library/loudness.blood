@@ -1,5 +1,5 @@
-/// Loudness matching, so neither version wins by being louder.
-namespace bloodclack.blindtest
+/// Loudness matching, so no sound wins by being louder.
+namespace bloodclack.library
 
 /// Integrated loudness (ITU-R BS.1770-4) of a mono clip, measured as the same signal on both ears.
 pub fn integrated_lufs(samples: [f32], sample_rate: u32) -> f32 {

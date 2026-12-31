@@ -1,0 +1,50 @@
+namespace bloodclack.app
+
+priv fn files() -> Vec<str> {
+    ["creamy", "thock", "click"]
+}
+
+test "settings survive a save and a load" {
+    let s = Settings { on: false, switch: 2, soft_plastic: true, tone: -0.25, force: 0.75, pitch: 1.5, volume: 0.25, width: 1.0 }
+    assert Settings.from_text(s.to_text(files().view_of()), files().view_of()) == s
+}
+
+test "broken lines keep their defaults and numbers stay in range" {
+    let s = Settings.from_text("tone = loud\nforce = 9\nswitch = gone\npitch\nvolume = nan\nwidth = 0.5\n", files().view_of())
+    assert s == Settings { force: 1.0, width: 0.5 }
+}
+
+test "reset keeps the switch, the volume and the stereo width" {
+    let m = Model { settings: Settings { switch: 1, tone: 0.5, soft_plastic: true, pitch: 2.0, volume: 0.8, width: 0.1 }, names: ["a", "b"] }
+    m.apply(.Reset)
+    assert m.settings == Settings { switch: 1, volume: 0.8, width: 0.1 }
+}
+
+test "volume and stereo need no new presses, tone does" {
+    assert !needs_new_presses(Settings {}, Settings { volume: 1.0, width: 1.0, on: false })
+    assert needs_new_presses(Settings {}, Settings { tone: 0.1 })
+}
+
+test "prepared presses never repeat a recording back to back or pass the ceiling" {
+    let presses: Vec<Vec<f32>> = [[0.1, 0.1], [0.1, 0.1, 0.1, 0.1], [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]]
+    let out = prepare(presses.view_of(), bloodclack.engine.Shape {}, 16, 0.6)
+    assert out.len() == 16
+    for i in 1..out.len() {
+        let same = (out[i].len() > 5) == (out[i - 1].len() > 5) && (out[i].len() > 2) == (out[i - 1].len() > 2)
+        assert !same
+    }
+    for press in out {
+        for v in press {
+            assert std.f32.abs(v) < 0.601
+        }
+    }
+    assert prepare([], bloodclack.engine.Shape {}, 16, 0.6).is_empty()
+}
+
+test "slider values read as people say them" {
+    assert percent(0.0) == "as recorded"
+    assert percent(0.25) == "+25%"
+    assert percent(-0.25) == "-25%"
+    assert semitones(-1.5) == "-1.5 semitones"
+    assert semitones(0.0) == "as recorded"
+}

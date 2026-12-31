@@ -18,5 +18,5 @@ for f in recordings/source/*; do
   ffmpeg -nostdin -loglevel error -y -i "$f" -ac 1 -ar 48000 -c:a pcm_s24le "$out/input/${name%.*}.wav"
 done
 blood build bloodclack.web --release --target wasm32-unknown-unknown --emit cdylib -o "$out/engine.wasm"
-blood run --release -- "$out/input" blindtest/page.html "$out/engine.wasm" "$out"
+blood run bloodclack.blindtest.main --release -- "$out/input" blindtest/page.html "$out/engine.wasm" "$out"
 echo "Open $out/index.html"

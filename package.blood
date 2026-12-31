@@ -2,8 +2,20 @@ Package {
     name: "bloodclack"
     version: "0.1.0"
     toolchain: "0.0.28"
-    entry: "bloodclack.blindtest.main"
+    entry: "bloodclack.app.main"
     caps: [.Fs, .Stdio, .Env]
-    deps: [Dep { name: "audio", source: .Blood }]
-    ffi: Ffi { symbols: ["bc_*"] }
+    deps: [
+        Dep { name: "audio", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["bc_*"]
+        macos: Link {
+            c_sources: ["bridge/bridge.m"]
+            c_flags: ["-std=c23", "-fobjc-arc"]
+            frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "QuartzCore"]
+        }
+    }
 }

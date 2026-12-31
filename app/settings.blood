@@ -1,0 +1,80 @@
+/// What the user chose. Kept in a small text file, one `name = value` on each line.
+namespace bloodclack.app
+
+@derive(Copy, Eq)
+pub struct Settings {
+    pub on: bool = true
+    /// Index into the switch list.
+    pub switch: u64 = 0
+    pub soft_plastic: bool = false
+    pub tone: f32 = 0.0
+    pub force: f32 = 0.5
+    pub pitch: f32 = 0.0
+    pub volume: f32 = 0.5
+    /// 0 plays every key in the middle; 1 spreads the keyboard from ear to ear.
+    pub width: f32 = 0.35
+}
+
+pub fn Settings.shape(s: Settings) -> bloodclack.engine.Shape {
+    bloodclack.engine.Shape {
+        material: if s.soft_plastic { .SoftPlastic } else { .AsRecorded }
+        tone: s.tone
+        force: s.force
+        pitch: s.pitch
+    }
+}
+
+/// Half volume is the level of the packs; full volume is 12 dB more.
+pub fn Settings.gain(s: Settings) -> f32 {
+    4.0 * s.volume * s.volume
+}
+
+pub fn Settings.to_text(s: Settings, switches: [str]) -> str {
+    let out = "on = ${s.on}\n"
+    out.push("switch = ${switches[s.switch]}\n")
+    out.push("soft_plastic = ${s.soft_plastic}\n")
+    out.push("tone = ${audio.fmt_fixed(s.tone, 2)}\n")
+    out.push("force = ${audio.fmt_fixed(s.force, 2)}\n")
+    out.push("pitch = ${audio.fmt_fixed(s.pitch, 2)}\n")
+    out.push("volume = ${audio.fmt_fixed(s.volume, 2)}\n")
+    out.push("width = ${audio.fmt_fixed(s.width, 2)}\n")
+    out
+}
+
+/// Reads what it can. A missing, unknown or broken line keeps its default.
+pub fn Settings.from_text(text: str, switches: [str]) -> Settings {
+    let s = Settings {}
+    for line in text.lines() {
+        let pair = try { line.split_once("=")? } catch { std.NotFound => continue }
+        s.set(pair.before.trim(), pair.after.trim(), switches)
+    }
+    s
+}
+
+priv fn Settings.set(mut s: Settings, name: str, value: str, switches: [str]) {
+    match name {
+        "on" => s.on = value != "false"
+        "switch" => s.switch = index_of(switches, value) ?? s.switch
+        "soft_plastic" => s.soft_plastic = value == "true"
+        "tone" => s.tone = number(value, -1.0, 1.0) ?? s.tone
+        "force" => s.force = number(value, 0.0, 1.0) ?? s.force
+        "pitch" => s.pitch = number(value, -6.0, 6.0) ?? s.pitch
+        "volume" => s.volume = number(value, 0.0, 1.0) ?? s.volume
+        "width" => s.width = number(value, 0.0, 1.0) ?? s.width
+        _ => {}
+    }
+}
+
+priv fn index_of(names: [str], want: str) -> Option<u64> {
+    for i in 0..names.len() {
+        if names[i] == want {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn number(text: str, lowest: f32, highest: f32) -> Option<f32> {
+    let v = try { std.num.parse_f32(text)? } catch { std.Malformed { .. } => return .None }
+    if std.f32.is_finite(v) { .Some(audio.clamp_f32(v, lowest, highest)) } else { .None }
+}
