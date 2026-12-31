@@ -1,0 +1,78 @@
+namespace bloodclack.engine
+
+test "finds each press within a millisecond and tells down from up" {
+    let samples = test_typing(48000, [(4800, 0.5), (12000, 0.25), (24000, 0.5), (31200, 0.25)])
+    let events = find_events(samples.view_of(), 48000)
+    let want: Vec<u64> = [4800, 12000, 24000, 31200]
+    assert events.len() == 4
+    for i in 0..4 {
+        let at = events[i].at
+        let off = if at > want[i] { at - want[i] } else { want[i] - at }
+        assert off <= 48
+        assert events[i].travel == (if i % 2 == 0 { Travel.Down } else { Travel.Up })
+    }
+}
+
+test "a loud hit long after a press is a new press" {
+    let samples = test_typing(48000, [(4800, 0.5), (24000, 0.5)])
+    let events = find_events(samples.view_of(), 48000)
+    assert events.len() == 2
+    assert events[1].travel == .Down
+}
+
+test "the gate silences the room between presses and keeps the presses" {
+    let samples = test_typing(48000, [(4800, 0.5), (24000, 0.5)])
+    let events = find_events(samples.view_of(), 48000)
+    let gated = gate_to_events(samples.view_of(), events.view_of(), 48000)
+    assert gated[15000] == 0.0
+    assert gated[40000] == 0.0
+    assert gated[4900] == samples[4900]
+}
+
+test "a bank holds separate presses that start and end in silence" {
+    let samples = test_typing(96000, [(4800, 0.5), (12000, 0.25), (40000, 0.5), (47000, 0.25)])
+    let bank = cut_bank(samples.view_of(), 48000, 8)
+    assert bank.downs.len() == 2
+    assert bank.ups.len() == 2
+    for travel in [Travel.Down, Travel.Up] {
+        for press in bank.of(travel) {
+            assert press[0] == 0.0
+            assert press[press.len() - 1] == 0.0
+        }
+    }
+    // The key-up starts 7200 frames after the press, and the finder may be 1 ms late.
+    assert bank.downs[0].len() <= 7248
+}
+
+test "a press that runs into the next hit stays out of the bank" {
+    let samples = test_typing(96000, [(4800, 0.5), (6720, 0.5), (40000, 0.5)])
+    assert cut_bank(samples.view_of(), 48000, 8).downs.len() == 2
+}
+
+test "samples come out at one strength however hard the key was hit" {
+    let samples = test_typing(240000, [(4800, 0.5), (40000, 0.35), (80000, 0.45), (120000, 0.4)])
+    let bank = cut_bank(samples.view_of(), 48000, 8)
+    assert bank.downs.len() == 4
+    for press in bank.downs {
+        let peak = peak_after(press.view_of(), 0, press.len())
+        assert peak > 0.36 && peak < 0.44
+    }
+}
+
+test "too few clean key-ups lets uneven ones in" {
+    // Key-ups 60 ms before the next hit are too close for the strict filter.
+    let samples = test_typing(240000, [(4800, 0.5), (12000, 0.3), (14880, 0.5), (60000, 0.5), (67200, 0.3), (70080, 0.5), (120000, 0.5)])
+    assert cut_bank(samples.view_of(), 48000, 8).ups.len() == 2
+}
+
+test "the next sample is never the last one" {
+    for seed in 0..50 {
+        for last in 0..5 {
+            let k = next_sample(5, last, seed)
+            assert k < 5
+            assert k != last
+        }
+    }
+    assert next_sample(1, 0, 9) == 0
+    assert next_sample(5, std.u64.MAX, 7) == 2
+}

@@ -1,0 +1,27 @@
+namespace bloodclack.blindtest
+
+test "the common target keeps the peakiest clip under the ceiling" {
+    let levels: Vec<ClipLevel> = [ClipLevel { lufs: -30.0, peak_dbfs: -10.0 }, ClipLevel { lufs: -25.0, peak_dbfs: -3.0 }]
+    // The second clip can rise 2 dB before its peak meets -1 dBFS.
+    assert common_target_lufs(-20.0, -1.0, levels.view_of()) == -23.0
+    assert common_target_lufs(-26.0, -1.0, levels.view_of()) == -26.0
+}
+
+test "scaling by the measured gap lands on the target loudness" {
+    let samples = bloodclack.engine.test_typing(48000, [(4800, 0.5), (24000, 0.4)])
+    let before = integrated_lufs(samples.view_of(), 48000)
+    let after = integrated_lufs(scaled(samples.view_of(), -24.0 - before).view_of(), 48000)
+    assert std.f32.abs(after + 24.0) < 0.05
+}
+
+test "typing plays a press at every event and nothing before the first" {
+    let samples = bloodclack.engine.test_typing(96000, [(4800, 0.5), (12000, 0.25), (40000, 0.5), (47000, 0.25)])
+    let events = bloodclack.engine.find_events(samples.view_of(), 48000)
+    let bank = bloodclack.engine.cut_bank(samples.view_of(), 48000, 8)
+    let out = play_typing(bank, events.view_of(), bloodclack.engine.Shape {}, 96000, 1, 48000)
+    assert out.len() == 96000
+    assert peak_dbfs(out.slice(0, 4700).view_of()) < -100.0
+    for e in events {
+        assert peak_dbfs(out.slice(e.at, e.at + 960).view_of()) > -20.0
+    }
+}

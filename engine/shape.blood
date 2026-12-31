@@ -1,0 +1,213 @@
+/// Reshapes one recorded press: material, tone, force and pitch. Pure: no macOS, file or
+/// network calls.
+namespace bloodclack.engine
+
+/// What the key strikes. Each one is added to the recorded sound, which stays the source.
+@derive(Copy, Eq, Show)
+pub enum Material {
+    AsRecorded
+    SoftPlastic
+    Aluminium
+    Brass
+}
+
+@derive(Copy)
+pub struct Shape {
+    pub material: Material = .AsRecorded
+    /// -1 is darkest, 0 as recorded, 1 brightest.
+    pub tone: f32 = 0.0
+    /// 0 is the lightest press, 0.5 as recorded, 1 the hardest.
+    pub force: f32 = 0.5
+    /// Semitones above or below the recording.
+    pub pitch: f32 = 0.0
+}
+
+/// One ringing frequency of a plate.
+@derive(Copy)
+priv struct Ring {
+    hz: f32
+    /// Time to fall by 60 dB.
+    decay_ms: f32
+    gain: f32
+}
+
+priv const TILT_HZ: f32 = 1200.0
+priv const TILT_DB: f32 = 9.0
+priv const FORCE_DB: f32 = 7.0
+/// Harder hits are brighter as well as louder.
+priv const FORCE_TREBLE_HZ: f32 = 2500.0
+priv const FORCE_TREBLE_DB: f32 = 5.0
+/// Butterworth Q: a shelf without a bump at its corner.
+priv const FLAT_Q: f32 = 0.7071
+priv const LN_1000: f32 = 6.9077554
+
+/// Small differences between presses, as between keys and strokes on a real board.
+/// The same seed gives the same differences.
+pub fn Shape.varied(s: Shape, seed: u64) -> Shape {
+    let rng = audio.hash_event_seed(seed, 0x5EEDu32, 0u32)
+    Shape {
+        material: s.material
+        tone: audio.clamp_f32(s.tone + 0.08 * audio.rng_bipolar(mut rng), -1.0, 1.0)
+        force: audio.clamp_f32(s.force + 0.05 * audio.rng_bipolar(mut rng), 0.0, 1.0)
+        pitch: s.pitch + 0.25 * audio.rng_bipolar(mut rng)
+    }
+}
+
+/// Renders one press. A default `Shape` returns the recorded samples unchanged.
+pub fn shape_press(pcm: [f32], shape: Shape, sample_rate: u32) -> Vec<f32> {
+    let sr = sample_rate.to_f32()
+    let out = repitched(pcm, shape.pitch)
+    apply_material(mut out, shape.material, sr)
+    let tilt = audio.clamp_f32(shape.tone, -1.0, 1.0) * TILT_DB
+    shelves(mut out, TILT_HZ, 0.0 - tilt, tilt, sr)
+    let push = 2.0 * audio.clamp_f32(shape.force, 0.0, 1.0) - 1.0
+    shelves(mut out, FORCE_TREBLE_HZ, 0.0, push * FORCE_TREBLE_DB, sr)
+    amplify(mut out, push * FORCE_DB)
+    out
+}
+
+/// Turns a press down when its peak passes `ceiling`, so extreme settings never distort.
+pub fn hold_peak(mut press: Vec<f32>, ceiling: f32) {
+    let peak = peak_after(press.view_of(), 0, press.len())
+    if peak <= ceiling {
+        return
+    }
+    let g = ceiling / peak
+    for v in mut press {
+        v = v * g
+    }
+}
+
+priv fn pitch_ratio(semitones: f32) -> f32 {
+    std.f32.exp(audio.clamp_f32(semitones, -12.0, 12.0) * 0.057762265)
+}
+
+priv fn repitched_len(frames_in: u64, ratio: f32) -> u64 {
+    (frames_in.to_f32() / ratio).to_u64()
+}
+
+priv fn repitched(pcm: [f32], semitones: f32) -> Vec<f32> {
+    if semitones == 0.0 {
+        return [v for v in pcm]
+    }
+    let ratio = pitch_ratio(semitones)
+    [read_between(pcm, n.to_f32() * ratio) for n in 0..repitched_len(pcm.len(), ratio)]
+}
+
+priv fn read_between(pcm: [f32], at: f32) -> f32 {
+    let i = at.to_u64()
+    let before = if i > 0 { pcm[i - 1] } else { 0.0 }
+    audio.hermite4(before, sample_or_zero(pcm, i), sample_or_zero(pcm, i + 1), sample_or_zero(pcm, i + 2), at - i.to_f32())
+}
+
+priv fn sample_or_zero(pcm: [f32], i: u64) -> f32 {
+    if i < pcm.len() { pcm[i] } else { 0.0 }
+}
+
+priv fn apply_material(mut out: Vec<f32>, material: Material, sr: f32) {
+    match material {
+        Material.AsRecorded => {}
+        Material.SoftPlastic => {
+            shelves(mut out, 2800.0, 2.0, -9.0, sr)
+            shorten(mut out, 70.0, sr)
+        }
+        Material.Aluminium => add_rings(mut out, rings_of(material).view_of(), -3.0, sr)
+        Material.Brass => add_rings(mut out, rings_of(material).view_of(), -1.0, sr)
+    }
+}
+
+/// Stiff light plates ring high and long; dense ones ring lower. Ratios are uneven, as in plates.
+priv fn rings_of(material: Material) -> Vec<Ring> {
+    match material {
+        Material.Aluminium => [
+            Ring { hz: 1870.0, decay_ms: 90.0, gain: 0.7 }
+            Ring { hz: 3120.0, decay_ms: 110.0, gain: 1.0 }
+            Ring { hz: 4730.0, decay_ms: 80.0, gain: 0.8 }
+            Ring { hz: 6910.0, decay_ms: 55.0, gain: 0.5 }
+        ]
+        Material.Brass => [
+            Ring { hz: 640.0, decay_ms: 70.0, gain: 1.0 }
+            Ring { hz: 1130.0, decay_ms: 95.0, gain: 0.9 }
+            Ring { hz: 1980.0, decay_ms: 85.0, gain: 0.7 }
+            Ring { hz: 3240.0, decay_ms: 60.0, gain: 0.4 }
+        ]
+        _ => []
+    }
+}
+
+priv fn tail_frames(rings: [Ring], sr: f32) -> u64 {
+    let longest: f32 = 0.0
+    for r in rings {
+        if r.decay_ms > longest {
+            longest = r.decay_ms
+        }
+    }
+    (longest * 0.001 * sr).to_u64()
+}
+
+/// Lets the recorded press strike the plate. `level_db` sets the energy of the ring against
+/// the press, so a dull recording and a bright one get the same amount of metal.
+priv fn add_rings(mut out: Vec<f32>, rings: [Ring], level_db: f32, sr: f32) {
+    let press_energy = energy(out.view_of())
+    for _ in 0..tail_frames(rings, sr) {
+        out.push(0.0)
+    }
+    let ringing: Vec<f32> = Vec.filled(out.len(), 0.0)
+    for r in rings {
+        let q = audio.PI_F32 * r.hz * r.decay_ms * 0.001 / LN_1000
+        let band = audio.CytomicSvf.new_at_sr(r.hz, q, sr)
+        for n in 0..out.len() {
+            ringing[n] = ringing[n] + r.gain * band.step(.BandPass, out[n])
+        }
+    }
+    let ring_energy = energy(ringing.view_of())
+    if ring_energy <= 0.0 {
+        return
+    }
+    let mix = audio.db_to_lin(level_db) * std.f32.sqrt(press_energy / ring_energy)
+    for n in 0..out.len() {
+        out[n] = out[n] + mix * ringing[n]
+    }
+}
+
+priv fn energy(xs: [f32]) -> f32 {
+    let sum: f32 = 0.0
+    for x in xs {
+        sum += x * x
+    }
+    sum
+}
+
+/// Low and high shelf from one state-variable filter. 0 dB on both sides changes nothing.
+priv fn shelves(mut out: Vec<f32>, hz: f32, low_db: f32, high_db: f32, sr: f32) {
+    if low_db == 0.0 && high_db == 0.0 {
+        return
+    }
+    let low = audio.db_to_lin(low_db) - 1.0
+    let high = audio.db_to_lin(high_db) - 1.0
+    let split = audio.CytomicSvf.new_at_sr(hz, FLAT_Q, sr)
+    for v in mut out {
+        let (lp, hp) = split.step_lp_hp(v)
+        v = v + low * lp + high * hp
+    }
+}
+
+/// Adds an exponential fall, as a damped part would.
+priv fn shorten(mut out: Vec<f32>, decay_ms: f32, sr: f32) {
+    let fall = std.f32.exp(0.0 - LN_1000 / (decay_ms * 0.001 * sr))
+    let gain: f32 = 1.0
+    for v in mut out {
+        v = v * gain
+        gain = gain * fall
+    }
+}
+
+priv fn amplify(mut out: Vec<f32>, gain_db: f32) {
+    if gain_db == 0.0 {
+        return
+    }
+    let g = audio.db_to_lin(gain_db)
+    for v in mut out {
+        v = v * g
+    }
+}

@@ -1,11 +1,16 @@
-/// Finds key events in a typing recording, so the calculated version can play the same
-/// presses at the same moments and the listener compares sound, not rhythm.
-namespace bloodclack.blindtest
+/// Finds key events in a typing recording: when each key goes down or up, and how hard.
+namespace bloodclack.engine
+
+@derive(Copy, Eq, Show)
+pub enum Travel {
+    Down
+    Up
+}
 
 @derive(Copy)
 pub struct KeyEvent {
     pub at: u64
-    pub travel: bloodclack.engine.Travel
+    pub travel: Travel
     /// Peak of this event against the mean peak of events with the same travel.
     pub velocity: f32
 }
@@ -39,7 +44,7 @@ pub fn find_events(samples: [f32], sample_rate: u32) -> Vec<KeyEvent> {
     events
 }
 
-priv fn frames(ms: f64, sample_rate: u32) -> u64 {
+pub fn frames(ms: f64, sample_rate: u32) -> u64 {
     (ms * 0.001 * sample_rate.to_f64()).to_u64()
 }
 
@@ -114,8 +119,8 @@ priv fn peak_after(samples: [f32], at: u64, span: u64) -> f32 {
     peak
 }
 
-priv fn classify(onsets: [u64], peaks: [f32], up_within: u64) -> Vec<bloodclack.engine.Travel> {
-    let travels: Vec<bloodclack.engine.Travel> = []
+priv fn classify(onsets: [u64], peaks: [f32], up_within: u64) -> Vec<Travel> {
+    let travels: Vec<Travel> = []
     for i in 0..onsets.len() {
         let is_up = i > 0 && travels[i - 1] == .Down && onsets[i] - onsets[i - 1] < up_within && peaks[i] < 0.8 * peaks[i - 1]
         travels.push(if is_up { .Up } else { .Down })
@@ -123,7 +128,7 @@ priv fn classify(onsets: [u64], peaks: [f32], up_within: u64) -> Vec<bloodclack.
     travels
 }
 
-priv fn mean_peak(peaks: [f32], travels: [bloodclack.engine.Travel], want: bloodclack.engine.Travel) -> f32 {
+priv fn mean_peak(peaks: [f32], travels: [Travel], want: Travel) -> f32 {
     let sum: f32 = 0.0
     let count: f32 = 0.0
     for i in 0..peaks.len() {
@@ -166,6 +171,6 @@ priv fn gate_shape(k: u64, fade_in: u64, open_until: u64, fade_out: u64) -> f32 
     }
 }
 
-priv fn raised_cosine(t: f32) -> f32 {
+pub fn raised_cosine(t: f32) -> f32 {
     0.5 - 0.5 * std.f32.cos(audio.PI_F32 * t)
 }

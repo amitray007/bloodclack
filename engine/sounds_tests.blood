@@ -1,0 +1,20 @@
+namespace bloodclack.engine
+
+/// A decaying tone in place of a key press, for tests.
+pub fn test_press(hz: f32, level: f32) -> Vec<f32> {
+    [level * std.f32.exp(n.to_f32() * -0.002) * std.f32.sin(audio.TAU_F32 * hz * (n.to_f32() + 0.5) / 48000.0) for n in 0..4800]
+}
+
+/// Quiet room noise with test presses at known frames.
+pub fn test_typing(frames: u64, presses: [(u64, f32)]) -> Vec<f32> {
+    let rng: u64 = 99
+    let out = [0.0005 * audio.rng_bipolar(mut rng) for _ in 0..frames]
+    for i in 0..presses.len() {
+        let (at, level) = presses[i]
+        let press = test_press(3000.0, level)
+        for n in 0..std.num.min(press.len(), frames - at) {
+            out[at + n] = out[at + n] + press[n]
+        }
+    }
+    out
+}

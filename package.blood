@@ -5,4 +5,5 @@ Package {
     entry: "bloodclack.blindtest.main"
     caps: [.Fs, .Stdio, .Env]
     deps: [Dep { name: "audio", source: .Blood }]
+    ffi: Ffi { symbols: ["bc_*"] }
 }

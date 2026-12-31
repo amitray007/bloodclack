@@ -1,164 +1,234 @@
-/// Builds the blind test: for each switch style, a recorded and a calculated version of the
-/// same typing, matched in loudness, written as WAV files and one local listening page.
+/// Builds the second blind test: each recording against Blood playing single presses cut from
+/// it, once as recorded and once reshaped. Also puts the live engine and its presses in the page.
 namespace bloodclack.blindtest
 
 priv const SAMPLE_RATE: u32 = 48000
 priv const EXCERPT_S: f64 = 6.0
 priv const PREFERRED_LUFS: f32 = -20.0
 priv const CEILING_DBFS: f32 = -1.0
+/// Live presses leave room for the hardest force and for overlapping keys.
+priv const LIVE_CEILING_DBFS: f32 = -12.0
+priv const PRESSES_PER_BANK: u64 = 8
 
-priv struct Recording {
+priv struct Source {
     file: str
-    start_s: f64
+    name: str
     title: str
     author: str
     url: str
-    licence: str
 }
 
-priv struct Pair {
+/// A source prepared for playback.
+priv struct Loaded {
+    source: Source
+    samples: Vec<f32>
+    bank: bloodclack.engine.Bank
+}
+
+priv struct Trial {
     id: str
     style: str
-    feel: str
-    switch: bloodclack.engine.Switch
-    recording: Recording
+    hint: str
+    source: u64
+    start_s: f64
+    shape: bloodclack.engine.Shape
 }
 
 priv struct Rendered {
-    id: str
     recorded: Vec<f32>
-    calculated: Vec<f32>
+    blood: Vec<f32>
     events: u64
 }
 
-priv fn pairs() -> Vec<Pair> {
+priv fn sources() -> Vec<Source> {
     [
-        Pair {
-            id: "creamy"
-            style: "Creamy"
-            feel: "Soft and smooth, little high-frequency noise"
-            switch: bloodclack.engine.creamy()
-            recording: Recording {
-                file: "creamy-technics"
-                start_s: 0.5
-                title: "Keyboard typing sounds: Unidentified Technics keyboard"
-                author: "zrrion"
-                url: "https://freesound.org/people/zrrion/sounds/665075/"
-                licence: "CC0 1.0"
-            }
+        Source {
+            file: "creamy-technics"
+            name: "Creamy"
+            title: "Keyboard typing sounds: Unidentified Technics keyboard"
+            author: "zrrion"
+            url: "https://freesound.org/people/zrrion/sounds/665075/"
         }
-        Pair {
-            id: "thock"
-            style: "Deep thock"
-            feel: "Low, short and full"
-            switch: bloodclack.engine.deep_thock()
-            recording: Recording {
-                file: "thock-aliyahb"
-                start_s: 11.0
-                title: "Thocky Keyboard Typing (No Spaces)"
-                author: "aliyahb"
-                url: "https://freesound.org/people/aliyahb/sounds/869165/"
-                licence: "CC0 1.0"
-            }
+        Source {
+            file: "thock-aliyahb"
+            name: "Deep thock"
+            title: "Thocky Keyboard Typing (No Spaces)"
+            author: "aliyahb"
+            url: "https://freesound.org/people/aliyahb/sounds/869165/"
         }
-        Pair {
-            id: "click"
-            style: "Sharp click"
-            feel: "Bright, with a clear click before the bottom-out"
-            switch: bloodclack.engine.sharp_click()
-            recording: Recording {
-                file: "click-boxjade"
-                start_s: 3.0
-                title: "Kailh Box Jade Switches Sound"
-                author: "el_boss"
-                url: "https://freesound.org/people/el_boss/sounds/643558/"
-                licence: "CC0 1.0"
-            }
+        Source {
+            file: "click-boxjade"
+            name: "Sharp click"
+            title: "Kailh Box Jade Switches Sound"
+            author: "el_boss"
+            url: "https://freesound.org/people/el_boss/sounds/643558/"
+        }
+        Source {
+            file: "tactile-ducky-brown"
+            name: "Tactile"
+            title: "Mechanical Keyboard Typing"
+            author: "eclectic-kitty"
+            url: "https://freesound.org/people/eclectic-kitty/sounds/757638/"
+        }
+        Source {
+            file: "linear-gateron-black"
+            name: "Linear"
+            title: "Gateron Black Switches Sound"
+            author: "el_boss"
+            url: "https://freesound.org/people/el_boss/sounds/643559/"
         }
     ]
 }
 
-/// Usage: `blood run -- INPUT_DIR PAGE_TEMPLATE OUT_DIR`. INPUT_DIR holds each recording
-/// decoded to 48 kHz mono WAV.
+priv fn trials() -> Vec<Trial> {
+    let playback = "One is the recording. In the other, Blood plays single presses cut from it."
+    let recorded = bloodclack.engine.Shape {}
+    [
+        Trial { id: "creamy", style: "Creamy", hint: playback.clone(), source: 0, start_s: 0.5, shape: recorded }
+        Trial { id: "thock", style: "Deep thock", hint: playback.clone(), source: 1, start_s: 11.0, shape: recorded }
+        Trial { id: "click", style: "Sharp click", hint: playback, source: 2, start_s: 3.0, shape: recorded }
+        Trial {
+            id: "creamy-soft"
+            style: "Creamy, softer"
+            hint: "One is the recording. In the other, Blood swaps in soft plastic and a darker tone."
+            source: 0
+            start_s: 8.0
+            shape: bloodclack.engine.Shape { material: .SoftPlastic, tone: -0.25 }
+        }
+        Trial {
+            id: "thock-brass"
+            style: "Deep thock, brass"
+            hint: "One is the recording. In the other, Blood adds a brass plate and a darker tone."
+            source: 1
+            start_s: 19.0
+            shape: bloodclack.engine.Shape { material: .Brass, tone: -0.2 }
+        }
+        Trial {
+            id: "click-aluminium"
+            style: "Sharp click, aluminium"
+            hint: "One is the recording. In the other, Blood adds an aluminium plate and a harder press."
+            source: 2
+            start_s: 0.0
+            shape: bloodclack.engine.Shape { material: .Aluminium, force: 0.65 }
+        }
+    ]
+}
+
+/// Usage: `blood run -- INPUT_DIR PAGE_TEMPLATE ENGINE_WASM OUT_DIR`. INPUT_DIR holds each
+/// source decoded to 48 kHz mono WAV.
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
     provide { std.sys.Host } {
         let args = std.os.args()
-        if args.len() < 3 {
-            std.sys.Stdio.eprintln("usage: blindtest INPUT_DIR PAGE_TEMPLATE OUT_DIR")
+        if args.len() < 4 {
+            std.sys.Stdio.eprintln("usage: blindtest INPUT_DIR PAGE_TEMPLATE ENGINE_WASM OUT_DIR")
             return 2
         }
-        let all = pairs()
-        let rendered: Vec<Rendered> = []
-        for i in 0..all.len() {
-            let wav = std.sys.Fs.read(std.path.join(args[0], "${all[i].recording.file}.wav"))?
-            rendered.push(render_pair(all[i], audio.decode_wav_mono(wav.view_of())?, i.to_u32())?)
+        let loaded: Vec<Loaded> = []
+        for source in sources() {
+            let wav = std.sys.Fs.read(std.path.join(args[0], "${source.file}.wav"))?
+            let samples = decoded(source.file, wav.view_of())?
+            let bank = bloodclack.engine.cut_bank(samples.view_of(), SAMPLE_RATE, PRESSES_PER_BANK)
+            loaded.push(Loaded { source: source.clone(), samples, bank })
         }
+        let all = trials()
+        let rendered = [render_trial(all[i], loaded[all[i].source], i) for i in 0..all.len()]
         let target = loudness_target(rendered.view_of())
-        std.sys.Fs.make_dir_all(args[2])?
-        let clips: Vec<str> = []
+        std.sys.Fs.make_dir_all(args[3])?
+        let pairs: Vec<str> = []
         for i in 0..rendered.len() {
-            clips.push(write_pair(all[i], rendered[i], target, args[2])?)
+            pairs.push(write_pair(all[i], loaded[all[i].source].source, rendered[i], target, args[3])?)
         }
-        let template = std.sys.Fs.read_text(args[1])?
-        let page = template.replace("\"__PAIRS__\"", "[${std.text.join(clips, ",")}]")
-        std.sys.write_text(std.path.join(args[2], "index.html"), page)?
-        std.sys.Stdio.write_out(std.bytes.of_str("target ${audio.fmt_fixed(target, 1)} LUFS\n"))?
+        let banks = bank_list(loaded.view_of())?
+        let engine = std.sys.Fs.read(args[2])?
+        let page = std.sys.Fs.read_text(args[1])?
+            .replace("\"__PAIRS__\"", "[${std.text.join(pairs, ",")}]")
+            .replace("\"__BANKS__\"", "[${std.text.join(banks, ",")}]")
+            .replace("__ENGINE__", std.enc.base64_str(engine.view_of(), .Standard))
+        std.sys.write_text(std.path.join(args[3], "index.html"), page)?
+        for l in loaded {
+            std.sys.Stdio.eprintln("${l.source.file}: ${l.bank.downs.len()} down and ${l.bank.ups.len()} up presses")
+        }
         0
     }
 }
 
-priv fn render_pair(p: Pair, clip: audio.WavClip, index: u32) -> Rendered fails { audio.Error } {
+priv fn decoded(file: str, wav: [u8]) -> Vec<f32> fails { audio.Error } {
+    let clip = audio.decode_wav_mono(wav)?
     if clip.sample_rate != SAMPLE_RATE {
-        fail audio.Error { detail: "${p.recording.file}: expected $SAMPLE_RATE Hz, got ${clip.sample_rate}" }
+        fail audio.Error { detail: "$file: expected $SAMPLE_RATE Hz, got ${clip.sample_rate}" }
     }
-    let start = (p.recording.start_s * SAMPLE_RATE.to_f64()).to_u64()
-    let stop = std.num.min(start + (EXCERPT_S * SAMPLE_RATE.to_f64()).to_u64(), clip.samples.len())
-    let excerpt = clip.samples.slice(start, stop)
-    let events = find_events(excerpt.view_of(), SAMPLE_RATE)
-    Rendered {
-        id: p.id.clone()
-        recorded: gate_to_events(excerpt.view_of(), events.view_of(), SAMPLE_RATE)
-        calculated: calculate(p.switch, events.view_of(), excerpt.len(), index)
-        events: events.len()
-    }
+    clip.samples
 }
 
-priv fn calculate(sw: bloodclack.engine.Switch, events: [KeyEvent], frames: u64, index: u32) -> Vec<f32> {
-    let out: Vec<f32> = Vec.filled(frames, 0.0)
-    for i in 0..events.len() {
-        let e = events[i]
-        let seed = audio.hash_event_seed(0xB100D, index, i.to_u32())
-        let press = bloodclack.engine.render_press(sw, e.travel, e.velocity, seed, SAMPLE_RATE)
-        bloodclack.engine.mix_at(mut out, press.view_of(), e.at)
+priv fn render_trial(t: Trial, from: Loaded, index: u64) -> Rendered {
+    let start = (t.start_s * SAMPLE_RATE.to_f64()).to_u64()
+    let stop = std.num.min(start + (EXCERPT_S * SAMPLE_RATE.to_f64()).to_u64(), from.samples.len())
+    let excerpt = from.samples.slice(start, stop)
+    let events = bloodclack.engine.find_events(excerpt.view_of(), SAMPLE_RATE)
+    Rendered {
+        recorded: bloodclack.engine.gate_to_events(excerpt.view_of(), events.view_of(), SAMPLE_RATE)
+        blood: play_typing(from.bank, events.view_of(), t.shape, excerpt.len(), index + 1, SAMPLE_RATE)
+        events: events.len()
     }
-    out
 }
 
 priv fn loudness_target(rendered: [Rendered]) -> f32 {
     let levels: Vec<ClipLevel> = []
     for r in rendered {
         levels.push(ClipLevel.measure(r.recorded.view_of(), SAMPLE_RATE))
-        levels.push(ClipLevel.measure(r.calculated.view_of(), SAMPLE_RATE))
+        levels.push(ClipLevel.measure(r.blood.view_of(), SAMPLE_RATE))
     }
     common_target_lufs(PREFERRED_LUFS, CEILING_DBFS, levels.view_of())
 }
 
 /// Writes both WAV files of a pair and returns the pair as JSON for the page.
-priv fn write_pair(p: Pair, r: Rendered, target: f32, out_dir: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, audio.Error } {
+priv fn write_pair(t: Trial, source: Source, r: Rendered, target: f32, out_dir: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, audio.Error } {
     let recorded = matched(r.recorded.view_of(), target)
-    let calculated = matched(r.calculated.view_of(), target)
+    let blood = matched(r.blood.view_of(), target)
     let recorded_wav = audio.encode_wav_mono_i16(recorded.samples.view_of(), SAMPLE_RATE)?
-    let calculated_wav = audio.encode_wav_mono_i16(calculated.samples.view_of(), SAMPLE_RATE)?
-    std.sys.Fs.write(std.path.join(out_dir, "${p.id}-recorded.wav"), recorded_wav)?
-    std.sys.Fs.write(std.path.join(out_dir, "${p.id}-calculated.wav"), calculated_wav)?
-    std.sys.Stdio.eprintln("${p.id}: ${r.events} events, recorded ${level_text(recorded.level)}, calculated ${level_text(calculated.level)}")
-    let rec = p.recording
-    let j = "{\"id\":${json(p.id)},\"style\":${json(p.style)},\"feel\":${json(p.feel)},\"events\":${r.events},"
+    let blood_wav = audio.encode_wav_mono_i16(blood.samples.view_of(), SAMPLE_RATE)?
+    std.sys.Fs.write(std.path.join(out_dir, "${t.id}-recorded.wav"), recorded_wav)?
+    std.sys.Fs.write(std.path.join(out_dir, "${t.id}-blood.wav"), blood_wav)?
+    std.sys.Stdio.eprintln("${t.id}: ${r.events} events, recorded ${level_text(recorded.level)}, blood ${level_text(blood.level)}")
+    let j = "{\"id\":${json(t.id)},\"style\":${json(t.style)},\"hint\":${json(t.hint)},\"events\":${r.events},"
     j.push("\"versions\":[${version_json("recorded", recorded, recorded_wav.view_of())},")
-    j.push("${version_json("calculated", calculated, calculated_wav.view_of())}],")
-    j.push("\"source\":{\"title\":${json(rec.title)},\"author\":${json(rec.author)},")
-    j.push("\"url\":${json(rec.url)},\"licence\":${json(rec.licence)}}}")
+    j.push("${version_json("blood", blood, blood_wav.view_of())}],\"source\":${source_json(source)}}")
     j
+}
+
+/// Each bank as JSON, all at one loudness, with every press as a 16-bit WAV.
+priv fn bank_list(loaded: [Loaded]) -> Vec<str> fails { audio.Error } {
+    let levels = [ClipLevel.measure(in_a_row(l.bank).view_of(), SAMPLE_RATE) for l in loaded]
+    let target = common_target_lufs(PREFERRED_LUFS, LIVE_CEILING_DBFS, levels.view_of())
+    let banks: Vec<str> = []
+    for i in 0..loaded.len() {
+        let gain_db = target - levels[i].lufs
+        let downs = press_list(loaded[i].bank.downs.view_of(), gain_db)?
+        let ups = press_list(loaded[i].bank.ups.view_of(), gain_db)?
+        banks.push("{\"name\":${json(loaded[i].source.name)},\"source\":${source_json(loaded[i].source)},\"down\":$downs,\"up\":$ups}")
+    }
+    banks
+}
+
+priv fn in_a_row(bank: bloodclack.engine.Bank) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for travel in [bloodclack.engine.Travel.Down, bloodclack.engine.Travel.Up] {
+        for press in bank.of(travel) {
+            for v in press {
+                out.push(v)
+            }
+        }
+    }
+    out
+}
+
+priv fn press_list(presses: [Vec<f32>], gain_db: f32) -> str fails { audio.Error } {
+    let items: Vec<str> = []
+    for p in presses {
+        let wav = audio.encode_wav_mono_i16(scaled(p.view_of(), gain_db).view_of(), SAMPLE_RATE)?
+        items.push("\"${std.enc.base64_str(wav.view_of(), .Standard)}\"")
+    }
+    "[${std.text.join(items, ",")}]"
 }
 
 priv struct Matched {
@@ -178,6 +248,10 @@ priv fn level_text(l: ClipLevel) -> str {
 
 priv fn version_json(kind: str, m: Matched, wav: [u8]) -> str {
     "{\"kind\":${json(kind)},\"lufs\":${audio.fmt_fixed(m.level.lufs, 2)},\"wav\":\"${std.enc.base64_str(wav, .Standard)}\"}"
+}
+
+priv fn source_json(s: Source) -> str {
+    "{\"title\":${json(s.title)},\"author\":${json(s.author)},\"url\":${json(s.url)},\"licence\":\"CC0 1.0\"}"
 }
 
 /// Quotes plain text for JSON. The inputs are this file's own constants.

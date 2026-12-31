@@ -58,6 +58,17 @@
   .pair header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
   .step { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
   .feel { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .live { margin-top: 24px; padding: 20px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); }
+  .live h2 { margin-bottom: 4px; }
+  .group { margin-bottom: 16px; }
+  .choices.wrap { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  .key { width: 100%; min-height: 72px; font-weight: 600; margin-bottom: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .key.down { border-color: var(--accent); background: var(--control-hover); }
+  .sliders { display: grid; grid-template-columns: auto minmax(0, 1fr) 7.5em; gap: 4px 16px; align-items: center; margin-bottom: 16px; font-size: 14px; }
+  .sliders input { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
+  .sliders input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-small); }
+  .sliders output { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .live .hint { margin-top: 12px; }
   .players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
   button {
     font: inherit;
@@ -117,8 +128,8 @@
 <main>
   <h1>Bloodclack blind test</h1>
   <div class="intro">
-    <p>Each style comes in two versions: one recorded, one calculated by the Blood sound engine. Both play the same presses at the same moments and are matched in loudness. The order inside each pair is random.</p>
-    <p>Use headphones or good speakers. Listen to both as often as you like, then pick.</p>
+    <p>Each pair has a real recording and a version played by the Blood sound engine. Both follow the same typing and are matched in loudness. The order inside each pair is random.</p>
+    <p>Use headphones or good speakers. Listen to both as often as you like, then pick. After Reveal you can type and change the sound live.</p>
   </div>
   <div id="pairs"></div>
   <div class="reveal-row">
@@ -128,10 +139,32 @@
     <span class="hint" id="progress" role="status"></span>
   </div>
   <section class="verdict" id="verdict" hidden aria-live="polite"></section>
+  <section class="live" id="live" aria-labelledby="live-title" hidden>
+    <h2 id="live-title">Play it live</h2>
+    <p class="feel">Type on your keyboard, or hold the key below. Blood reshapes every press as you make it. The page does not store or send what you type.</p>
+    <button type="button" class="key" id="key">Press</button>
+    <fieldset class="group">
+      <legend>Switch</legend>
+      <div class="choices wrap" id="banks"></div>
+    </fieldset>
+    <fieldset class="group">
+      <legend>Material</legend>
+      <div class="choices wrap" id="materials"></div>
+    </fieldset>
+    <div class="sliders">
+      <label for="tone">Tone</label><input type="range" id="tone" min="-1" max="1" step="0.05" value="0"><output for="tone" id="tone-out"></output>
+      <label for="force">Force</label><input type="range" id="force" min="0" max="1" step="0.05" value="0.5"><output for="force" id="force-out"></output>
+      <label for="pitch">Pitch</label><input type="range" id="pitch" min="-6" max="6" step="0.5" value="0"><output for="pitch" id="pitch-out"></output>
+    </div>
+    <button type="button" id="reset">Reset</button>
+    <p class="hint" id="live-status" role="status"></p>
+  </section>
 </main>
 <script>
 const PAIRS = "__PAIRS__";
-const STORE_KEY = "bloodclack-blind-test";
+const BANKS = "__BANKS__";
+const ENGINE = "__ENGINE__";
+const STORE_KEY = "bloodclack-blind-test-2";
 const PLAY_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>';
 const STOP_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" rx="1" fill="currentColor"/></svg>';
 
@@ -148,7 +181,7 @@ function randomBit() {
 function newSession() {
   return {
     started: new Date().toISOString(),
-    order: PAIRS.map(() => (randomBit() ? ["calculated", "recorded"] : ["recorded", "calculated"])),
+    order: PAIRS.map(() => (randomBit() ? ["blood", "recorded"] : ["recorded", "blood"])),
     answers: PAIRS.map(() => ({ choice: null, neither: false })),
     revealed: false,
   };
@@ -172,11 +205,19 @@ function versionOf(pairIndex, kind) {
   return PAIRS[pairIndex].versions.find((v) => v.kind === kind);
 }
 
+function bytesOf(base64) {
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
+
+async function ready() {
+  audio = audio || new AudioContext({ latencyHint: "interactive" });
+  if (audio.state === "suspended") await audio.resume();
+}
+
 async function bufferFor(pairIndex, kind) {
   const key = pairIndex + ":" + kind;
   if (!buffers.has(key)) {
-    const bytes = Uint8Array.from(atob(versionOf(pairIndex, kind).wav), (c) => c.charCodeAt(0));
-    buffers.set(key, await audio.decodeAudioData(bytes.buffer));
+    buffers.set(key, await audio.decodeAudioData(bytesOf(versionOf(pairIndex, kind).wav).buffer));
   }
   return buffers.get(key);
 }
@@ -200,8 +241,7 @@ async function toggle(button, pairIndex, slot) {
   const wasThis = playing && playing.button === button;
   stopPlaying();
   if (wasThis) return;
-  audio = audio || new AudioContext();
-  if (audio.state === "suspended") await audio.resume();
+  await ready();
   const buffer = await bufferFor(pairIndex, session.order[pairIndex][slot]);
   const source = audio.createBufferSource();
   source.buffer = buffer;
@@ -229,7 +269,7 @@ function renderPairs() {
     el.setAttribute("aria-labelledby", "pair-" + i);
     el.innerHTML = `
       <header><span class="step">${i + 1} of ${PAIRS.length}</span><h2 id="pair-${i}">${pair.style}</h2></header>
-      <p class="feel">${pair.feel}</p>
+      <p class="feel">${pair.hint}</p>
       <div class="players">
         ${["A", "B"].map((name, slot) => `
           <div>
@@ -269,7 +309,7 @@ function pickedKind(i) {
 
 function results() {
   return {
-    test: "bloodclack blind test",
+    test: "bloodclack blind test 2",
     started: session.started,
     finished: new Date().toISOString(),
     pairs: PAIRS.map((p, i) => ({
@@ -284,26 +324,30 @@ function results() {
   };
 }
 
+const KIND_NAMES = { recorded: "the recording", blood: "Blood" };
+
+function lost(pairIndexes) {
+  return pairIndexes.filter((i) => pickedKind(i) === "recorded").map((i) => PAIRS[i].style);
+}
+
+function groupText(label, pairIndexes) {
+  const losses = lost(pairIndexes);
+  const held = pairIndexes.length - losses.length;
+  const tail = losses.length ? ` The recording won for: ${losses.join(", ")}.` : "";
+  return `<p>${label}: Blood was as good or better in ${held} of ${pairIndexes.length}.${tail}</p>`;
+}
+
 function verdictText() {
-  const picks = PAIRS.map((_, i) => pickedKind(i));
-  const calcOk = picks.filter((k) => k === "calculated" || k === "same").length;
-  const recBetter = picks.filter((k) => k === "recorded").length;
+  const all = PAIRS.map((_, i) => i);
+  const half = PAIRS.length / 2;
   const neither = session.answers.filter((a) => a.neither).length;
-  let head, next;
-  if (recBetter === 0) {
-    head = `Calculated sounds as good or better in all ${PAIRS.length} pairs`;
-    next = "Plan: calculate every sound.";
-  } else if (calcOk === 0) {
-    head = `Recordings sounded better in all ${PAIRS.length} pairs`;
-    next = "Plan: use licensed recordings, and let Blood change material, tone and force live.";
-  } else {
-    head = `Mixed: calculated as good or better in ${calcOk} of ${PAIRS.length} pairs`;
-    next = "The plan has no rule for a mixed result. Decide per style, or improve the calculated styles that lost and test again.";
-  }
-  const stop = neither > 0
-    ? `<p>You marked ${neither} ${neither === 1 ? "pair" : "pairs"} as not good enough. The plan says: if neither version is satisfying, stop.</p>`
+  const held = PAIRS.length - lost(all).length;
+  const weak = neither > 0
+    ? `<p>You marked ${neither} ${neither === 1 ? "pair" : "pairs"} as not good enough.</p>`
     : "";
-  return `<h2>${head}</h2><p>${next}</p>${stop}`;
+  return `<h2>Blood was as good or better in ${held} of ${PAIRS.length} pairs</h2>`
+    + groupText("Played back as recorded", all.slice(0, half))
+    + groupText("Reshaped", all.slice(half)) + weak;
 }
 
 function update() {
@@ -321,13 +365,14 @@ function update() {
     const src = PAIRS[i].source;
     const box = el.querySelector(".answer");
     box.hidden = false;
-    box.innerHTML = `<p>A was <strong>${a}</strong>, B was <strong>${b}</strong>. ${pickedKind(i) === "same" ? "You heard no difference." : `You preferred <strong>${pickedKind(i)}</strong>.`}</p>
+    box.innerHTML = `<p>A was <strong>${KIND_NAMES[a]}</strong>, B was <strong>${KIND_NAMES[b]}</strong>. ${pickedKind(i) === "same" ? "You heard no difference." : `You preferred <strong>${KIND_NAMES[pickedKind(i)]}</strong>.`}</p>
       <p class="hint">Recording: <a href="${src.url}" target="_blank" rel="noopener">${src.title}</a> by ${src.author}, ${src.licence}. ${PAIRS[i].events} key events.</p>`;
     el.querySelectorAll("input").forEach((input) => { input.disabled = true; });
   });
   const verdict = document.getElementById("verdict");
   verdict.hidden = false;
   verdict.innerHTML = verdictText();
+  openLive();
 }
 
 document.getElementById("reveal").addEventListener("click", () => {
@@ -354,10 +399,145 @@ document.getElementById("restart").addEventListener("click", () => {
   document.getElementById("reveal").hidden = false;
   document.getElementById("download").hidden = true;
   document.getElementById("verdict").hidden = true;
+  document.getElementById("live").hidden = true;
   renderPairs();
   update();
 });
 
+const MATERIALS = ["As recorded", "Soft plastic", "Aluminium", "Brass"];
+const SAMPLE_RATE = 48000;
+const LONGEST_PRESS = SAMPLE_RATE;
+const WAV_HEADER = 44;
+const live = { engine: null, bank: 0, material: 0, last: { down: 0xffffffff, up: 0xffffffff }, held: new Set() };
+const slider = (id) => document.getElementById(id);
+
+function optionList(root, name, labels, onPick) {
+  root.innerHTML = labels.map((label, i) => `
+    <label class="choice"><input type="radio" name="${name}" value="${i}"${i === 0 ? " checked" : ""}><span>${label}</span></label>`).join("");
+  root.addEventListener("change", (e) => onPick(Number(e.target.value)));
+}
+
+/** Loads the Blood engine and copies every press into its memory once. */
+async function loadEngine() {
+  const { instance } = await WebAssembly.instantiate(bytesOf(ENGINE), {});
+  const e = instance.exports;
+  if (e.__wasm_call_ctors) e.__wasm_call_ctors();
+  const store = (base64) => {
+    const bytes = bytesOf(base64);
+    const pcm = new Int16Array(bytes.buffer, WAV_HEADER);
+    const at = e.blood_alloc(pcm.length * 4, 16) >>> 0;
+    const view = new Float32Array(e.memory.buffer, at, pcm.length);
+    for (let i = 0; i < pcm.length; i++) view[i] = pcm[i] / 32768;
+    return { at, frames: pcm.length };
+  };
+  const banks = BANKS.map((b) => ({ down: b.down.map(store), up: b.up.map(store) }));
+  return { exports: e, banks, out: e.blood_alloc(LONGEST_PRESS * 4, 16) >>> 0 };
+}
+
+function randomSeed() {
+  return 1 + Math.floor(Math.random() * 0xfffffffe);
+}
+
+async function strike(travel) {
+  await ready();
+  if (!live.engine) return;
+  const { exports: e, banks, out } = live.engine;
+  const presses = banks[live.bank][travel];
+  const k = e.bc_next_sample(presses.length, live.last[travel], randomSeed()) >>> 0;
+  live.last[travel] = k;
+  const press = presses[k];
+  const frames = e.bc_shape_press(press.at, press.frames, out, LONGEST_PRESS, live.material,
+    slider("tone").valueAsNumber, slider("force").valueAsNumber, slider("pitch").valueAsNumber, randomSeed(), SAMPLE_RATE) >>> 0;
+  const buffer = audio.createBuffer(1, frames, SAMPLE_RATE);
+  buffer.copyToChannel(new Float32Array(e.memory.buffer, out, frames), 0);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  source.start();
+}
+
+function setKey(down) {
+  document.getElementById("key").classList.toggle("down", down);
+}
+
+function hold(id) {
+  if (live.held.has(id)) return;
+  live.held.add(id);
+  setKey(true);
+  strike("down");
+}
+
+function release(id) {
+  if (!live.held.delete(id)) return;
+  setKey(live.held.size > 0);
+  strike("up");
+}
+
+function releaseAll() {
+  live.held.clear();
+  setKey(false);
+}
+
+function signed(v, unit) {
+  return v === 0 ? "as recorded" : `${v > 0 ? "+" : "-"}${Math.abs(v)}${unit}`;
+}
+
+function showSliders() {
+  const force = Math.round((slider("force").valueAsNumber - 0.5) * 200);
+  slider("tone-out").textContent = signed(Math.round(slider("tone").valueAsNumber * 100), "%");
+  slider("force-out").textContent = signed(force, "%");
+  slider("pitch-out").textContent = signed(slider("pitch").valueAsNumber, " semitones");
+}
+
+async function openLive() {
+  document.getElementById("live").hidden = false;
+  if (live.engine) return;
+  const status = document.getElementById("live-status");
+  try {
+    live.engine = await loadEngine();
+  } catch (error) {
+    status.textContent = `The live engine did not start: ${error.message}`;
+  }
+}
+
+function liveIsOpen() {
+  return !document.getElementById("live").hidden;
+}
+
+/** Keys that move focus or a slider keep their normal job. */
+function isTypingKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (e.key === "Tab" || e.key.startsWith("Arrow") || e.key === "Escape") return false;
+  return !((e.key === " " || e.key === "Enter") && e.target.closest("button, input, a"));
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!liveIsOpen() || e.repeat || !isTypingKey(e)) return;
+  if (e.key === " ") e.preventDefault();
+  hold(e.code);
+});
+document.addEventListener("keyup", (e) => release(e.code));
+window.addEventListener("blur", releaseAll);
+
+const key = document.getElementById("key");
+key.addEventListener("pointerdown", (e) => { key.setPointerCapture(e.pointerId); hold("pointer"); });
+key.addEventListener("pointerup", () => release("pointer"));
+key.addEventListener("pointercancel", () => release("pointer"));
+key.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) hold(e.code); });
+
+optionList(document.getElementById("banks"), "bank", BANKS.map((b) => b.name), (i) => { live.bank = i; });
+optionList(document.getElementById("materials"), "material", MATERIALS, (i) => { live.material = i; });
+["tone", "force", "pitch"].forEach((id) => slider(id).addEventListener("input", showSliders));
+document.getElementById("reset").addEventListener("click", () => {
+  slider("tone").value = 0;
+  slider("force").value = 0.5;
+  slider("pitch").value = 0;
+  document.querySelector('input[name="material"][value="0"]').checked = true;
+  live.material = 0;
+  showSliders();
+});
+
+showSliders();
 renderPairs();
 update();
 </script>
