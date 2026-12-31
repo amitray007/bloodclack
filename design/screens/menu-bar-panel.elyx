@@ -1,3 +1,7 @@
+import "images/stain-thock.png" as thockStain
+import "images/stain-click.png" as clickStain
+import "images/stain-tactile.png" as tactileStain
+import "images/stain-linear.png" as linearStain
 import "tokens/colors.elyx" as colorTokens
 import "tokens/lengths.elyx" as lengthTokens
 import "components/pick.elyx" as picks
@@ -83,20 +87,16 @@ panel = frame {
       housing {
         border[0].color: colorTokens.colors.red,
 
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.thock
-          }
+        stain {
+          fill[0].image.ref: thockStain
         }
       }
     }
 
     click = frame : picks.pick {
       housing {
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.click
-          }
+        stain {
+          fill[0].image.ref: clickStain
         }
       }
 
@@ -107,10 +107,8 @@ panel = frame {
 
     tactile = frame : picks.pick {
       housing {
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.tactile
-          }
+        stain {
+          fill[0].image.ref: tactileStain
         }
       }
 
@@ -121,10 +119,8 @@ panel = frame {
 
     linear = frame : picks.pick {
       housing {
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.linear
-          }
+        stain {
+          fill[0].image.ref: linearStain
         }
       }
 

@@ -8,9 +8,9 @@ export switchRow = frame {
   top: 0px,
   width: 216px,
   height: 52px,
-  layout: {stack: {align-items: .center, item-gap: 12px}},
+  layout: {stack: {align-items: .center, item-gap: 10px}},
   corner-radius: lengthTokens.lengths.radius-row,
-  padding: 8px,
+  padding: [4px, 12px, 4px, 4px],
   children: [housing, words],
 
   housing = frame : swatches.swatch {}

@@ -1,36 +1,26 @@
 import "tokens/colors.elyx" as colorTokens
-import "icons/stem.svg" as stemIcon
+import "images/stain-creamy.png" as creamyStain
 
-// A switch from above: its housing and the cross of its stem in the real colour.
+// The stain a switch leaves, grown from its recording. Each instance shows its own.
 export swatch = frame {
-  width: 36px,
-  height: 36px,
+  width: 44px,
+  height: 44px,
   fill: {
     linear-gradient: {
       angle: 180deg,
-      stops: [stop(0%, #3d3741), stop(100%, #1a171c)]
+      stops: [stop(0%, #2b2329), stop(100%, #100d10)]
     }
   },
-  border: colorTokens.colors.edge,
-  corner-radius: 9px,
-  children: hole,
+  border: colorTokens.colors.line,
+  corner-radius: 10px,
+  overflow: .clip,
+  children: stain,
 
-  hole = frame {
-    left: 7px,
-    top: 7px,
-    width: 22px,
-    height: 22px,
-    fill: colorTokens.colors.bg,
-    corner-radius: 11px,
-    children: stem,
-
-    stem = asset {
-      left: 4px,
-      top: 4px,
-      width: 14px,
-      height: 14px,
-      fill: colorTokens.stems.creamy,
-      contents: stemIcon
-    }
+  stain = frame {
+    left: 0px,
+    top: 0px,
+    width: 44px,
+    height: 44px,
+    fill: {image: {ref: creamyStain, sizing: .stretch}}
   }
 }

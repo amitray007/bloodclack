@@ -1,3 +1,7 @@
+import "images/stain-thock.png" as thockStain
+import "images/stain-click.png" as clickStain
+import "images/stain-tactile.png" as tactileStain
+import "images/stain-linear.png" as linearStain
 import "tokens/colors.elyx" as colorTokens
 import "components/switch-row.elyx" as rows
 import "components/toggle-row.elyx" as toggleRows
@@ -38,10 +42,8 @@ export sidebar = frame {
 
     thock = frame : rows.pickedSwitchRow {
       housing {
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.thock
-          }
+        stain {
+          fill[0].image.ref: thockStain
         }
       }
 
@@ -58,10 +60,8 @@ export sidebar = frame {
 
     click = frame : rows.switchRow {
       housing {
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.click
-          }
+        stain {
+          fill[0].image.ref: clickStain
         }
       }
 
@@ -78,10 +78,8 @@ export sidebar = frame {
 
     tactile = frame : rows.switchRow {
       housing {
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.tactile
-          }
+        stain {
+          fill[0].image.ref: tactileStain
         }
       }
 
@@ -98,10 +96,8 @@ export sidebar = frame {
 
     linear = frame : rows.switchRow {
       housing {
-        hole {
-          stem {
-            fill[0].color: colorTokens.stems.linear
-          }
+        stain {
+          fill[0].image.ref: linearStain
         }
       }
 
