@@ -44,7 +44,11 @@ Turn a dial and the stain changes. Enough tone turns Thock from O− to O+.
 
 ## Install
 
-There is no download yet, so you build it. You need a Mac with Apple silicon, Xcode's command line tools, `ffmpeg`, and the [Blood](https://blood-lang.org) version named in [`package.blood`](package.blood).
+This is a fun project, so building it yourself is the better way in. An app that asks to see your keys should be one you can check.
+
+### Build it
+
+You need a Mac with Apple silicon, Xcode's command line tools, `ffmpeg`, and the [Blood](https://blood-lang.org) version named in [`package.blood`](package.blood).
 
 ```sh
 git clone https://github.com/amitray007/bloodclack.git
@@ -53,6 +57,13 @@ sh scripts/app.sh
 ```
 
 This puts Bloodclack in `/Applications`. Open it and allow Input Monitoring. To update, quit the app, pull, and run the script again.
+
+### Or just try it
+
+1. Get the `.dmg` from the [latest release](https://github.com/amitray007/bloodclack/releases/latest) and drag Bloodclack to Applications. It needs Apple silicon and macOS 15 or later.
+2. Open it. macOS blocks it, because Apple has not checked this app. Click **Done**.
+3. Go to System Settings > Privacy & Security, scroll down, and click **Open Anyway**.
+4. Allow Input Monitoring.
 
 **No sound after an update?** Remove Bloodclack from the Input Monitoring list with the minus button, then add it again.
 
