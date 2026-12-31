@@ -1,11 +1,12 @@
 import "tokens/colors.elyx" as colorTokens
 import "tokens/lengths.elyx" as lengthTokens
 import "components/tube.elyx" as tubes
+import "components/output-chip.elyx" as outputChips
 
 export outputPanel = frame {
   width: 236px,
   height: 244px,
-  layout: {stack: {direction: .column, item-gap: 28px}},
+  layout: {stack: {direction: .column, item-gap: 20px}},
   fill: {
     linear-gradient: {
       angle: 180deg,
@@ -23,14 +24,9 @@ export outputPanel = frame {
   top = frame {
     height: 30px,
     layout: {stack: {align-items: .center}},
-    children: caption,
+    children: device,
 
-    caption = text {
-      fill: colorTokens.colors.muted,
-      contents: "Output",
-      font-size: 13,
-      font-style: "Medium"
-    }
+    device = frame : outputChips.outputChip {}
   }
 
   volume = frame : tubes.tube {}

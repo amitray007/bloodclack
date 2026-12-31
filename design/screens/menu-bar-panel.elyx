@@ -8,6 +8,7 @@ import "components/pick.elyx" as picks
 import "components/toggle.elyx" as toggles
 import "components/toggle-row.elyx" as toggleRows
 import "components/tube.elyx" as tubes
+import "components/output-chip.elyx" as outputChips
 import "images/curtain-panel-wet.png" as curtainWet
 import "images/curtain-panel-dry.png" as curtainDry
 
@@ -34,7 +35,7 @@ panel = frame {
   corner-radius: lengthTokens.lengths.radius-card,
   overflow: .clip,
   padding: [36px, 16px, 10px],
-  children: [curtain, head, picker, level, mouse, foot],
+  children: [curtain, head, picker, level, output, mouse, foot],
 
   curtain = frame {
     left: 0px,
@@ -137,6 +138,23 @@ panel = frame {
       bead {
         left: 134px
       }
+    }
+  }
+
+  output = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [caption, device],
+
+    caption = text {
+      fill: colorTokens.colors.muted,
+      contents: "Play keys on",
+      font-size: 13,
+      font-style: "Medium"
+    }
+
+    device = frame : outputChips.outputChip {
+      width: 172px
     }
   }
 

@@ -69,12 +69,23 @@ priv fn all_shots() -> Vec<Shot> {
         Shot { name: "share", model: bloodclack.app.Model { share_open: true, paste_failed: true, ..base(bloodclack.app.Settings { switch: 1, soft_plastic: true, tone: -0.3, force: 0.8, pitch: -1.5 }) } }
         Shot { name: "panel", pane: .Panel, model: base(bloodclack.app.Settings { switch: 1, mouse: true }) }
         Shot { name: "panel-off", pane: .Panel, model: base(bloodclack.app.Settings { switch: 4, on: false }) }
+        Shot { name: "outputs", model: bloodclack.app.Model { choosing: .Some(.Window), ..on_earbuds(bloodclack.app.Settings { switch: 1 }) } }
+        Shot { name: "late", model: on_earbuds(bloodclack.app.Settings { switch: 1 }) }
+        Shot { name: "panel-late", pane: .Panel, model: on_earbuds(bloodclack.app.Settings { switch: 1, mouse: true }) }
+        Shot { name: "panel-outputs", pane: .Panel, model: bloodclack.app.Model { choosing: .Some(.Panel), ..on_earbuds(bloodclack.app.Settings { switch: 1, mouse: true }) } }
         Shot { name: "large", model: base(bloodclack.app.Settings {}), w: 1320.0, h: 860.0 }
     ]
 }
 
 priv fn base(settings: bloodclack.app.Settings) -> bloodclack.app.Model {
-    bloodclack.app.Model { settings, switches: bloodclack.library.sources(), hears_keys: true }
+    let speakers = bloodclack.app.Output { id: 7, name: "MacBook Pro Speakers", delay_ms: 20, is_macs: true }
+    bloodclack.app.Model { settings, switches: bloodclack.library.sources(), hears_keys: true, outputs: [speakers] }
+}
+
+priv fn on_earbuds(settings: bloodclack.app.Settings) -> bloodclack.app.Model {
+    let speakers = bloodclack.app.Output { id: 7, name: "MacBook Pro Speakers", delay_ms: 20 }
+    let earbuds = bloodclack.app.Output { id: 9, name: "Wireless Earbuds", delay_ms: 336, is_macs: true }
+    bloodclack.app.Model { outputs: [earbuds, speakers], ..base(settings) }
 }
 
 priv fn take(m: bloodclack.app.Model, w: f32, h: f32, path: str, strike: bool) -> bool needs { ui.WindowHost } {

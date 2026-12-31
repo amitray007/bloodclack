@@ -24,6 +24,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
         model.hears_keys = bloodclack.bridge.Mac.listen()
         send_presses(banks[model.settings.switch], mut model)
         send_output(model.settings)
+        model.outputs = outputs()
+        bloodclack.bridge.Mac.use_output(model.settings.output)
         if !bloodclack.bridge.Mac.use_shortcut(model.settings.shortcut) {
             std.sys.Stdio.eprintln("bloodclack: another app holds the shortcut")
         }
@@ -68,6 +70,9 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
                     Msg.PreviewUp => bloodclack.bridge.Mac.play(1)
                     Msg.AskAccess => bloodclack.bridge.Mac.ask_key_access()
                     Msg.CheckAccess => m.hears_keys = bloodclack.bridge.Mac.listen()
+                    // A wireless device changes its delay while it is in use.
+                    Msg.ChooseOutput(_) => m.outputs = outputs()
+                    Msg.PickOutput(id) => bloodclack.bridge.Mac.use_output(id)
                     Msg.News => take_news(mut m, mut cmds)
                     Msg.CopyShare => bloodclack.bridge.Mac.copy_text(std.bytes.of_str(share_text(m.settings, m.switches.view_of())).view_of())
                     Msg.PasteShare => m.take_share(copied_text() ?? "")
@@ -131,7 +136,7 @@ priv fn panel_window(p: Panel) -> ui.app.WindowSpec {
 
 priv fn toggle_panel(mut m: Model) needs { bloodclack.bridge.Mac } {
     if m.panel.open {
-        m.panel.open = false
+        m.close_panel()
         return
     }
     let place: [f32; 2] = [0.0, 0.0]
@@ -152,10 +157,13 @@ priv fn take_news(mut m: Model, mut cmds: ui.Cmds<Msg>) needs { bloodclack.bridg
         toggle_panel(mut m)
     }
     if news & bloodclack.bridge.PANEL_LEFT != 0 {
-        m.panel.open = false
+        m.close_panel()
     }
     if news & bloodclack.bridge.COMMAND_QUIT != 0 {
         cmds.send(.Quit)
+    }
+    if news & bloodclack.bridge.OUTPUTS_CHANGED != 0 {
+        m.outputs = outputs()
     }
     if news & bloodclack.bridge.SHORTCUT_KEPT != 0 {
         m.recording = false
@@ -214,6 +222,17 @@ priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodcl
 priv fn send_output(s: Settings) needs { bloodclack.bridge.Mac } {
     bloodclack.bridge.Mac.set_output(s.on, s.gain(), s.width)
     bloodclack.bridge.Mac.set_mouse(s.mouse)
+}
+
+priv fn outputs() -> Vec<Output> needs { bloodclack.bridge.Mac } {
+    let found: Vec<Output> = []
+    for i in 0..bloodclack.bridge.Mac.look_for_outputs() {
+        let room: Vec<u8> = Vec.filled(96, 0)
+        let n = bloodclack.bridge.Mac.output_name(i, mut room)
+        let name = try { std.text.from_utf8_slice(room.slice(0, n.to_u64()).view_of())? } catch { std.Malformed { .. } => "Unnamed" }
+        found.push(Output { id: bloodclack.bridge.Mac.output_id(i), name, delay_ms: bloodclack.bridge.Mac.output_delay(i), is_macs: bloodclack.bridge.Mac.output_is_macs(i) })
+    }
+    found
 }
 
 /// The clipboard's text. It is read only when the user clicks Paste.

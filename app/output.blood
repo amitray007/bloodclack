@@ -1,0 +1,132 @@
+/// Where the key sounds play. Wireless earphones add a delay that no app can remove, so the
+/// sounds can go to the Mac's speakers while music stays in the ears.
+namespace bloodclack.app
+
+/// The sounds go wherever the Mac's own sound goes.
+pub const FOLLOW_MAC: u64 = 0
+/// From here on a sound no longer seems to come from the key.
+priv const LATE_MS: u32 = 60
+priv const CHIP_CHARS: u64 = 22
+priv const ROW_CHARS: u64 = 26
+priv const LIST_W: f32 = 300.0
+priv const LIST_ROW_H: f32 = 34.0
+/// More outputs than this scroll.
+priv const LIST_ROWS: u64 = 8
+
+/// A place that can play sound now.
+@derive(Eq)
+pub struct Output {
+    pub id: u64
+    pub name: str
+    /// What the device itself adds, or 0 when it does not say.
+    pub delay_ms: u32 = 0
+    pub is_macs: bool = false
+}
+
+/// Where the sounds play now. A picked device that is not connected gives way to the Mac's own.
+pub fn Model.playing_on(m: Model) -> Option<Output> {
+    let macs: Option<Output> = .None
+    for o in m.outputs {
+        if o.id == m.settings.output {
+            return .Some(o.clone())
+        }
+        if o.is_macs {
+            macs = .Some(o.clone())
+        }
+    }
+    macs
+}
+
+/// Shows where the sounds go, and opens the list over `pane`.
+priv fn output_chip(mut v: ui.View<Msg>, m: Model, pane: Pane, w: ui.Sizing) {
+    let k = look()
+    let name = if m.playing_on() is .Some(o) { o.name } else { "No sound output" }
+    let chip = v.style(ui.Style {
+        bg: .Some(k.raised)
+        hover_bg: .Some(k.line)
+        radius: 8.0
+        border_w: 1.0
+        border: .Some(rgb(0x4a434d))
+        pad: ui.Insets { left: 10.0, top: 5.0, right: 24.0, bottom: 5.0 }
+        ..ink(k.text, 12.0, ui.FACE_MEDIUM)
+    })
+    v.stack("chip", ui.Box { w, h: .Hug }) { mut v =>
+        v.button_box("open", shortened(name, CHIP_CHARS), w, .Hug, chip, .ChooseOutput(pane))
+        v.describe_label("Play keys on $name")
+        let place = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 0.0, right: 9.0, bottom: 0.0 } })
+        v.row("mark", ui.Box { h: .Fill, align: .Center, justify: .End, style: place }) { mut v =>
+            v.decorative()
+            v.canvas_static("chevron", ui.Size { w: 8.0, h: 5.0 }) { mut c =>
+                let line = ui.canvas.StrokeStyle { width: 1.5, ink: look().muted, caps: ui.CAP_ROUND }
+                c.line(ui.canvas.Pt.new(1.0, 1.0), ui.canvas.Pt.new(4.0, 4.0), line)
+                c.line(ui.canvas.Pt.new(4.0, 4.0), ui.canvas.Pt.new(7.0, 1.0), line)
+            }
+        }
+    }
+}
+
+/// Says why the keys feel late, next to the control that helps.
+priv fn late_note(mut v: ui.View<Msg>, m: Model) {
+    if m.playing_on() is .Some(o) && o.delay_ms >= LATE_MS {
+        let note = v.style(ink(look().red_light, 12.0, ui.FACE_REGULAR))
+        v.text("late", "Keys sound ${o.delay_ms} ms late here", note)
+    }
+}
+
+/// The list of outputs, over the lower right of the pane that opened it.
+priv fn output_list(mut v: ui.View<Msg>, m: Model, pane: Pane) {
+    let place = ui.kit.PopoverConfig { width: LIST_W, max_height: 0.0, radius: 12.0, pad: 6.0, side: .Bottom, align: .End }
+    ui.kit.popover(mut v, "outputs", m.choosing == .Some(pane), MODE, place, .CloseOutputs) { mut v =>
+        let k = look()
+        let top = v.style(ui.Style { pad: ui.Insets { left: 10.0, top: 6.0, right: 10.0, bottom: 0.0 }, ..ink(k.muted, 12.0, ui.FACE_MEDIUM) })
+        v.text("top", "Play keys on", top)
+        let shown = std.num.min(m.outputs.len() + 1, LIST_ROWS)
+        v.scroll("rows", ui.Box { h: .Fixed { pt: LIST_ROW_H * shown.to_f32() } }) { mut v =>
+            output_row(mut v, 0, "Same as the Mac", 0, m.settings.output == FOLLOW_MAC, .PickOutput(FOLLOW_MAC))
+            for i in 0..m.outputs.len() {
+                output_row(mut v, i + 1, m.outputs[i].name, m.outputs[i].delay_ms, m.settings.output == m.outputs[i].id, .PickOutput(m.outputs[i].id))
+            }
+        }
+    }
+}
+
+priv fn output_row(mut v: ui.View<Msg>, i: u64, name: str, delay_ms: u32, picked: bool, send: Msg) {
+    let k = look()
+    let row = v.style(ui.Style {
+        bg: .Some(if picked { k.raised } else { ui.Color.clear() })
+        hover_bg: .Some(k.raised)
+        radius: 8.0
+        pad: ui.Insets.xy(10.0, 0.0)
+    })
+    v.row_ix(i, ui.Box { h: .Fixed { pt: LIST_ROW_H }, align: .Center, justify: .SpaceBetween, gap: 10.0, style: row }) { mut v =>
+        v.on_click(send)
+        v.describe_label(if picked { "$name, picked" } else { name })
+        v.row("what", ui.Box { w: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+            v.canvas_static("bead", ui.Size { w: 8.0, h: 8.0 }) { mut c =>
+                if picked {
+                    disc(mut c, 4.0, 4.0, 4.0, look().red)
+                }
+            }
+            let words = v.style(ink(if picked { k.text } else { k.muted }, 13.0, ui.FACE_MEDIUM))
+            v.text("name", shortened(name, ROW_CHARS), words)
+        }
+        if delay_ms > 0 {
+            let number = v.style(ink(if delay_ms >= LATE_MS { k.red_light } else { k.faint }, 12.0, ui.FACE_REGULAR))
+            v.text("delay", "$delay_ms ms", number)
+        }
+    }
+}
+
+/// Device names can be of any length, and the space is not.
+priv fn shortened(name: str, most: u64) -> str {
+    let out = ""
+    let n: u64 = 0
+    for c in name.chars() {
+        if n == most {
+            return "${out.trim()}…"
+        }
+        out.push_char(c)
+        n += 1
+    }
+    out
+}

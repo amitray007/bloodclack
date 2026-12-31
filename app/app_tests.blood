@@ -9,12 +9,12 @@ priv fn files() -> Vec<str> {
 }
 
 test "settings survive a save and a load" {
-    let s = Settings { on: false, switch: 2, soft_plastic: true, tone: -0.25, force: 0.75, pitch: 1.5, volume: 0.25, width: 1.0, mouse: true, shortcut: 0x1801 }
+    let s = Settings { on: false, switch: 2, soft_plastic: true, tone: -0.25, force: 0.75, pitch: 1.5, volume: 0.25, width: 1.0, mouse: true, output: 15132339750865810064, shortcut: 0x1801 }
     assert Settings.from_text(s.to_text(files().view_of()), files().view_of()) == s
 }
 
 test "broken lines keep their defaults and numbers stay in range" {
-    let s = Settings.from_text("tone = loud\nforce = 9\nswitch = gone\npitch\nvolume = nan\nwidth = 0.5\n", files().view_of())
+    let s = Settings.from_text("tone = loud\nforce = 9\nswitch = gone\npitch\nvolume = nan\noutput = -4\nwidth = 0.5\n", files().view_of())
     assert s == Settings { force: 1.0, width: 0.5 }
 }
 
@@ -53,6 +53,23 @@ test "a held key is one press, however often it is reported" {
     }
     assert m.presses == 2
     assert m.key_down
+}
+
+test "a picked output that is away gives way to the Mac's own and stays picked" {
+    let speakers = Output { id: 7, name: "Speakers" }
+    let buds = Output { id: 9, name: "Earbuds", delay_ms: 336, is_macs: true }
+    let m = Model { settings: Settings { output: 7 }, switches: bloodclack.library.sources(), outputs: [speakers.clone(), buds.clone()] }
+    assert m.playing_on() == .Some(speakers)
+    m.outputs = [buds.clone()]
+    assert m.playing_on() == .Some(buds)
+    assert m.settings.output == 7
+    m.outputs = []
+    assert m.playing_on() is .None
+}
+
+test "a long device name is cut between letters" {
+    assert shortened("Kopfhörer", 9) == "Kopfhörer"
+    assert shortened("Kopfhörer", 6) == "Kopfhö…"
 }
 
 test "reset keeps everything but the shape" {

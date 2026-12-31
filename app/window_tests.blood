@@ -147,3 +147,31 @@ test "the menu bar panel changes the switch, the sound and the mouse, and opens 
     assert b.model.window_open
     assert !b.model.panel.open
 }
+
+test "keys can be sent to another output from the window and from the panel" {
+    let outputs: Vec<Output> = [Output { id: 9, name: "Earbuds", delay_ms: 336, is_macs: true }, Output { id: 7, name: "MacBook Pro Speakers", delay_ms: 20 }]
+    let list = ui.key("window").child("outputs").child("frame").child("middle").child("panel").child("rows")
+    let card = main_column().child("controls").child("output")
+    let b = bench(Model { outputs: outputs.clone(), ..typical() })
+    assert b.scene.rect_of(card.child("late")) is .Some(_)
+    assert b.press(card.child("top").child("chip").child("open"), 0.0, 0.0)
+    assert b.press(list.index(2), 0.0, 0.0)
+    assert b.model.settings.output == 7
+    assert b.model.choosing is .None
+    assert b.scene.rect_of(card.child("late")) is .None
+
+    let p = bench_of(.Panel, Model { outputs, ..typical() }, PANEL_W + 2.0 * PANEL_MARGIN, PANEL_H + 2.0 * PANEL_MARGIN)
+    p.model.open_panel(10.0, 20.0)
+    let body = ui.key("around").child("panel")
+    assert p.press(body.child("rows").child("sound").child("output").child("chip").child("open"), 0.0, 0.0)
+    assert p.model.choosing == .Some(Pane.Panel)
+    p.model.close_panel()
+    assert p.model.choosing is .None
+}
+
+test "a long list of outputs scrolls and stays inside the panel" {
+    let many = [Output { id: i + 1, name: "Output $i" } for i in 0u64..20]
+    let p = bench_of(.Panel, Model { outputs: many, choosing: .Some(.Panel), ..typical() }, PANEL_W + 2.0 * PANEL_MARGIN, PANEL_H + 2.0 * PANEL_MARGIN)
+    let list = p.scene.rect_of(ui.key("around").child("panel").child("outputs").child("frame").child("middle").child("panel"))
+    assert list is .Some(r) && r.y > PANEL_MARGIN && r.y + r.h < PANEL_MARGIN + PANEL_H
+}

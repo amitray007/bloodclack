@@ -1,5 +1,5 @@
-// The only native code in Bloodclack: key and mouse events, the sound shortcut, sound output,
-// the menu bar item.
+// The only native code in Bloodclack: key and mouse events, the sound shortcut, sound output
+// and where it goes, the menu bar item.
 //
 // Privacy: a key or mouse event becomes "down or up" and a left-right position, then it is
 // gone. Nothing here stores, logs or sends it, and nothing here opens a network connection.
@@ -8,6 +8,7 @@
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <Carbon/Carbon.h>
+#import <CoreAudio/CoreAudio.h>
 #include <fcntl.h>
 #include <math.h>
 #include <os/lock.h>
@@ -17,7 +18,7 @@
 
 enum { TRAVELS = 2, SLOTS = 16, MAX_FRAMES = 13000, VOICES = 24, QUEUE = 256 };
 enum { DOWN = 0, UP = 1 };
-enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8, SHORTCUT_PICKED = 16, SHORTCUT_KEPT = 32, PANEL_CLICKED = 64, PANEL_LEFT = 128, SHORTCUT_REMOVED = 256 };
+enum { COMMAND_TOGGLE = 1, COMMAND_SHOW = 2, COMMAND_QUIT = 4, KEY_IS_DOWN = 8, SHORTCUT_PICKED = 16, SHORTCUT_KEPT = 32, PANEL_CLICKED = 64, PANEL_LEFT = 128, SHORTCUT_REMOVED = 256, OUTPUTS_CHANGED = 512 };
 static const double kSampleRate = 48000.0;
 static const UInt32 kBufferFrames = 128;
 static const double kIdleSeconds = 20.0;
@@ -69,6 +70,8 @@ static bool g_output_ready = false;
 static _Atomic double g_last_hit = 0.0;
 static os_unfair_lock g_output_lock = OS_UNFAIR_LOCK_INIT;
 static AudioUnit g_output;
+// The device that `g_output` plays on. Unknown (0) follows the Mac's own choice.
+static AudioDeviceID g_device = kAudioObjectUnknown;
 
 static double now_seconds(void) { return CACurrentMediaTime(); }
 
@@ -130,11 +133,14 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
     return noErr;
 }
 
-// Follows the default output device, including when the user changes it.
-static bool open_output(void) {
-    AudioComponentDescription want = {kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0};
+// Without a device it follows the Mac's output, including when the user changes that.
+static bool open_output(AudioDeviceID device) {
+    OSType kind = device ? kAudioUnitSubType_HALOutput : kAudioUnitSubType_DefaultOutput;
+    AudioComponentDescription want = {kAudioUnitType_Output, kind, kAudioUnitManufacturer_Apple, 0, 0};
     AudioComponent component = AudioComponentFindNext(NULL, &want);
     if (!component || AudioComponentInstanceNew(component, &g_output) != noErr) return false;
+    g_device = device;
+    if (device) AudioUnitSetProperty(g_output, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, sizeof device);
     AudioStreamBasicDescription format = {
         .mSampleRate = kSampleRate,
         .mFormatID = kAudioFormatLinearPCM,
@@ -187,6 +193,121 @@ static void play(uint8_t travel, float pan, float level) {
     if (!atomic_load(&g_running)) start_output();
 }
 
+// ---- Where the sound goes
+
+// A device as the app sees it. Its id is made from the name that macOS keeps for it between
+// restarts, so the settings can hold a number and not a hardware address.
+typedef struct { AudioDeviceID device; uint64_t id; char name[96]; uint32_t delay_ms; bool is_macs; } Output;
+enum { MOST_OUTPUTS = 32 };
+static _Atomic uint64_t g_wanted_output = 0;
+
+static bool read_audio(AudioObjectID object, AudioObjectPropertySelector what, AudioObjectPropertyScope scope, void *out, UInt32 size) {
+    AudioObjectPropertyAddress address = {what, scope, kAudioObjectPropertyElementMain};
+    return AudioObjectGetPropertyData(object, &address, 0, NULL, &size, out) == noErr;
+}
+
+static UInt32 audio_number(AudioObjectID object, AudioObjectPropertySelector what, AudioObjectPropertyScope scope) {
+    UInt32 value = 0;
+    return read_audio(object, what, scope, &value, sizeof value) ? value : 0;
+}
+
+static NSString *audio_text(AudioObjectID object, AudioObjectPropertySelector what) {
+    CFStringRef text = NULL;
+    return read_audio(object, what, kAudioObjectPropertyScopeGlobal, &text, sizeof text) && text ? CFBridgingRelease(text) : @"";
+}
+
+static uint64_t id_of(NSString *uid) {
+    uint64_t hash = 0xcbf29ce484222325u;
+    for (const char *c = uid.UTF8String; *c; c++) hash = (hash ^ (uint8_t)*c) * 0x100000001b3u;
+    return hash ? hash : 1;
+}
+
+// From the app to the ear, as the device reports it. 0 when a virtual device cannot know.
+static uint32_t delay_of(AudioDeviceID device) {
+    const AudioObjectPropertyScope out = kAudioObjectPropertyScopeOutput;
+    UInt32 transport = audio_number(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal);
+    if (transport == kAudioDeviceTransportTypeVirtual || transport == kAudioDeviceTransportTypeAggregate) return 0;
+    AudioObjectPropertyAddress streams = {kAudioDevicePropertyStreams, out, kAudioObjectPropertyElementMain};
+    AudioStreamID first = kAudioObjectUnknown;
+    UInt32 size = sizeof first;
+    Float64 rate = 0;
+    // A device with several streams fills only the first; the rest does not matter here.
+    AudioObjectGetPropertyData(device, &streams, 0, NULL, &size, &first);
+    if (!read_audio(device, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, &rate, sizeof rate) || rate <= 0) return 0;
+    UInt32 frames = audio_number(device, kAudioDevicePropertyLatency, out) + audio_number(device, kAudioDevicePropertySafetyOffset, out) + kBufferFrames;
+    if (first) frames += audio_number(first, kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal);
+    return (uint32_t)lround(frames * 1000.0 / rate);
+}
+
+static uint32_t list_outputs(Output *found) {
+    AudioDeviceID devices[64];
+    AudioObjectPropertyAddress all = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 size = sizeof devices;
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &all, 0, NULL, &size, devices) != noErr) return 0;
+    AudioDeviceID macs = audio_number(kAudioObjectSystemObject, kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal);
+    uint32_t count = 0;
+    for (UInt32 i = 0; i < size / sizeof *devices && count < MOST_OUTPUTS; i++) {
+        if (!audio_number(devices[i], kAudioDevicePropertyDeviceCanBeDefaultDevice, kAudioObjectPropertyScopeOutput)) continue;
+        if (audio_number(devices[i], kAudioDevicePropertyIsHidden, kAudioObjectPropertyScopeGlobal)) continue;
+        Output *output = &found[count++];
+        *output = (Output){.device = devices[i], .id = id_of(audio_text(devices[i], kAudioDevicePropertyDeviceUID)), .delay_ms = delay_of(devices[i]), .is_macs = devices[i] == macs};
+        NSString *name = audio_text(devices[i], kAudioObjectPropertyName);
+        [name getBytes:output->name maxLength:sizeof output->name - 1 usedLength:NULL encoding:NSUTF8StringEncoding options:0 range:NSMakeRange(0, name.length) remainingRange:NULL];
+    }
+    return count;
+}
+
+// Unknown when the user follows the Mac, or when the picked device is not connected.
+static AudioDeviceID wanted_device(void) {
+    uint64_t wanted = atomic_load(&g_wanted_output);
+    if (!wanted) return kAudioObjectUnknown;
+    Output found[MOST_OUTPUTS];
+    uint32_t count = list_outputs(found);
+    for (uint32_t i = 0; i < count; i++) if (found[i].id == wanted) return found[i].device;
+    return kAudioObjectUnknown;
+}
+
+static void move_output(void) {
+    AudioDeviceID device = wanted_device();
+    os_unfair_lock_lock(&g_output_lock);
+    if (!g_output || device != g_device) {
+        if (g_output) {
+            AudioOutputUnitStop(g_output);
+            AudioUnitUninitialize(g_output);
+            AudioComponentInstanceDispose(g_output);
+        }
+        g_output = NULL;
+        g_output_ready = false;
+        atomic_store(&g_running, false);
+        forget_hits();
+        open_output(device);
+    }
+    os_unfair_lock_unlock(&g_output_lock);
+}
+
+// A wireless device can take a while to answer, so the window does not wait for it.
+static dispatch_queue_t output_queue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("bloodclack.output", DISPATCH_QUEUE_SERIAL); });
+    return queue;
+}
+
+// 0 follows the Mac. A device that is not connected plays on the Mac's output until it is back.
+void bc_mac_use_output(uint64_t id) {
+    atomic_store(&g_wanted_output, id);
+    dispatch_async(output_queue(), ^{ move_output(); });
+}
+
+// The list as of the last look. Main thread only.
+static Output g_outputs[MOST_OUTPUTS];
+static uint32_t g_output_count = 0;
+
+uint32_t bc_mac_look_for_outputs(void) { return g_output_count = list_outputs(g_outputs); }
+uint64_t bc_mac_output_id(uint32_t i) { return i < g_output_count ? g_outputs[i].id : 0; }
+uint32_t bc_mac_output_delay(uint32_t i) { return i < g_output_count ? g_outputs[i].delay_ms : 0; }
+bool bc_mac_output_is_macs(uint32_t i) { return i < g_output_count && g_outputs[i].is_macs; }
+
 static atomic_bool g_mouse = false;
 static _Atomic double g_last_click = -1.0;
 
@@ -227,6 +348,18 @@ uint32_t bc_mac_take_news(void) {
 void bc_mac_set_window_open(bool open) {
     atomic_store(&g_window_open, open);
     if (open) [NSApp activateIgnoringOtherApps:YES];
+}
+
+static void watch_outputs(void) {
+    const AudioObjectPropertySelector changes[] = {kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice};
+    for (size_t i = 0; i < sizeof changes / sizeof *changes; i++) {
+        AudioObjectPropertyAddress address = {changes[i], kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+        AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &address, output_queue(), ^(UInt32 count, const AudioObjectPropertyAddress *changed) {
+            move_output();
+            atomic_fetch_or(&g_news, OUTPUTS_CHANGED);
+            wake_app();
+        });
+    }
 }
 
 // ---- Keys
@@ -451,6 +584,10 @@ static uint32_t copy_text(const char *text, uint8_t *out, size_t room) {
     return (uint32_t)n;
 }
 
+uint32_t bc_mac_output_name(uint32_t i, uint8_t *out, size_t room) {
+    return i < g_output_count ? copy_text(g_outputs[i].name, out, room) : 0;
+}
+
 // Writes the name of the shortcut's key, without its modifiers, and returns its length.
 uint32_t bc_mac_key_name(uint32_t shortcut, uint8_t *out, size_t room) {
     uint32_t code = shortcut & KEY_CODE;
@@ -605,7 +742,11 @@ bool bc_mac_start(void) {
     pthread_attr_set_qos_class_np(&attributes, QOS_CLASS_USER_INTERACTIVE, 0);
     if (pthread_create(&thread, &attributes, run_loop, NULL) != 0) return false;
     dispatch_semaphore_wait(g_loop_ready, DISPATCH_TIME_FOREVER);
-    return open_output();
+    watch_outputs();
+    os_unfair_lock_lock(&g_output_lock);
+    bool opened = open_output(kAudioObjectUnknown);
+    os_unfair_lock_unlock(&g_output_lock);
+    return opened;
 }
 
 // Writes the path of the app's resources and returns its length, or 0 when it does not fit.
