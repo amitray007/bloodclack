@@ -26,6 +26,8 @@ codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
 mkdir -p dist
 rm -rf "$out"
 mv "$app" "$out"
+# An interrupted run can leave this behind, and ditto would merge into it.
+rm -rf "$installed.next"
 ditto "$out" "$installed.next"
 rm -rf "$installed"
 mv "$installed.next" "$installed"
