@@ -21,7 +21,17 @@ The listener hears both versions without labels, matched in loudness, in random 
 
 Sound comes before the window, the visualizer and every other feature. If neither version is satisfying, stop.
 
-**Result, 30 December 2026:** the owner preferred the recording in all three pairs. Bloodclack uses licensed recordings, and Blood changes material, tone and force live. Build the test with `scripts/blind-test.sh`.
+**Result, 30 December 2026:** the owner preferred the recording in all three pairs. Bloodclack uses licensed recordings, and Blood changes material, tone and force live.
+
+## Second experiment: the engine against the recording
+
+`scripts/blind-test.sh` builds a page with six blind pairs. Three play single presses cut from a recording against that recording. Three play the same presses reshaped by Blood. After Reveal, the page runs the engine live as you type.
+
+| Result | Next step |
+|---|---|
+| Playback as good or better | Start the app |
+| Playback loses | Improve the slicing first |
+| A reshaped sound loses | Tune or drop that material |
 
 ## Releases
 
