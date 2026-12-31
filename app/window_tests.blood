@@ -1,0 +1,92 @@
+namespace bloodclack.app
+
+priv fn on_message(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    m.apply(msg)
+    cmds
+}
+
+/// The whole window, drawn without a screen.
+priv struct Bench {
+    scene: ui.Scene<Msg>
+    window: ui.Window
+    model: Model
+}
+
+priv fn bench(model: Model) -> Bench {
+    let b = Bench { scene: ui.Scene.open<Msg>(512, WINDOW_W, WINDOW_H), window: ui.Window.headless(MODE), model: model.clone() }
+    b.scene.prefer(.Instant)
+    b.draw_now()
+    b
+}
+
+priv fn Bench.draw_now(mut b: Bench) {
+    let _ = b.scene.step_with(b.model, mut b.window, ui.OutlineText {}, draw)
+}
+
+/// Presses and releases `dx`, `dy` away from the middle of a node.
+priv fn Bench.press(mut b: Bench, id: ui.Id, dx: f32, dy: f32) -> bool {
+    let .Some(r) = b.scene.rect_of(id) else { return false }
+    let x = r.x + r.w * 0.5 + dx
+    let y = r.y + r.h * 0.5 + dy
+    b.scene.input_with(mut b.model, .Down { x, y }, draw, on_message)
+    b.scene.input_with(mut b.model, .Up { x, y }, draw, on_message)
+    b.draw_now()
+    true
+}
+
+priv fn typical() -> Model {
+    Model { settings: Settings {}, switches: bloodclack.library.sources(), hears_keys: true }
+}
+
+priv fn main_column() -> ui.Id {
+    ui.key("root").child("main")
+}
+
+test "pressing around a dial turns it to the pointer" {
+    let b = bench(typical())
+    let dials = main_column().child("controls").child("shape").child("dials")
+    let tone = dials.child("Tone").child("dial").child("grip")
+    assert b.press(tone, 40.0, 0.0)
+    // Three o'clock is five sixths of the way from the darkest to the brightest.
+    assert std.f32.abs(b.model.settings.tone - 0.65) < 0.051
+    assert b.press(tone, 0.0, -40.0)
+    assert std.f32.abs(b.model.settings.tone) < 0.001
+    assert b.press(dials.child("Pitch").child("dial").child("grip"), -40.0, 40.0)
+    assert b.model.settings.pitch == -6.0
+    assert b.model.settings.force == 0.5
+}
+
+test "arrow keys turn a focused dial by one step" {
+    let b = bench(typical())
+    let force = main_column().child("controls").child("shape").child("dials").child("Force").child("dial").child("grip")
+    b.scene.input_with(mut b.model, .Focus { id: force }, draw, on_message)
+    b.scene.input_with(mut b.model, .Key { key: .Up }, draw, on_message)
+    b.draw_now()
+    assert std.f32.abs(b.model.settings.force - 0.55) < 0.001
+    b.scene.input_with(mut b.model, .Key { key: .Left }, draw, on_message)
+    assert std.f32.abs(b.model.settings.force - 0.5) < 0.001
+}
+
+test "a switch row, the big key and the sound switch each do their job" {
+    let b = bench(typical())
+    let sidebar = ui.key("root").child("sidebar")
+    assert b.press(sidebar.child("switches").index(2), 0.0, 0.0)
+    assert b.model.settings.switch == 2
+    assert b.press(main_column().child("stage").child("middle").child("well").child("drop").child("press"), 0.0, 0.0)
+    assert b.model.key_down
+    assert b.model.settings.on
+    assert b.press(sidebar.child("sound").child("on"), 0.0, 0.0)
+    assert !b.model.settings.on
+}
+
+test "reset shows only for a changed sound, and the access card only without access" {
+    let reset = main_column().child("stage").child("headline").child("reset")
+    let card = ui.key("root").child("sidebar").child("access")
+    let plain = bench(typical())
+    assert plain.scene.rect_of(reset) is .None
+    assert plain.scene.rect_of(card) is .None
+    let changed = bench(Model { hears_keys: false, ..Model { settings: Settings { tone: 0.5 }, ..typical() } })
+    assert changed.scene.rect_of(card) is .Some(_)
+    assert changed.press(reset, 0.0, 0.0)
+    assert !changed.model.settings.is_shaped()
+}

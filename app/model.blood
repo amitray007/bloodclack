@@ -21,6 +21,7 @@ pub enum Msg {
     /// The bridge has news: a key moved or a menu item was picked.
     News
     CloseWindow
+    Resized(f32)
     Save
     Quit
 }
@@ -34,6 +35,7 @@ pub struct Model {
     pub key_down: bool = false
     pub hears_keys: bool = false
     pub window_open: bool = true
+    pub window_h: f32 = WINDOW_H
 }
 
 pub fn Model.apply(mut m: Model, msg: Msg) {
@@ -50,6 +52,7 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
         Msg.Preview => m.key_down = true
         Msg.PreviewUp => m.key_down = false
         Msg.CloseWindow => m.window_open = false
+        Msg.Resized(h) => m.window_h = h
         _ => {}
     }
 }
@@ -80,6 +83,14 @@ pub fn prepare(presses: [Vec<f32>], shape: bloodclack.engine.Shape, count: u64, 
 }
 
 priv const WAVE_FRAMES: u64 = 6000
+priv const WAVE_BARS: u64 = 44
+/// Loudest peak of a prepared press. Leaves room for a second key that is still ringing.
+pub const CEILING: f32 = 0.6
+
+pub fn Model.show_waves(mut m: Model, downs: [Vec<f32>], ups: [Vec<f32>]) {
+    m.down_wave = if downs.is_empty() { [] } else { outline(downs[0].view_of(), WAVE_BARS, CEILING) }
+    m.up_wave = if ups.is_empty() { [] } else { outline(ups[0].view_of(), WAVE_BARS, CEILING) }
+}
 
 /// The loudness outline of the first 125 ms, one height from 0 to 1 for each bar. The square
 /// root keeps the quiet tail visible next to the impact.

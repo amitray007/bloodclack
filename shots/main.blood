@@ -1,0 +1,80 @@
+/// Draws the window off screen into PNG files, one for each state worth looking at.
+/// Usage: `blood run bloodclack.shots.main -- PACKS_DIR OUT_DIR`.
+namespace bloodclack.shots
+
+priv struct Shot {
+    name: str
+    model: bloodclack.app.Model
+    w: f32 = bloodclack.app.WINDOW_W
+    h: f32 = bloodclack.app.WINDOW_H
+}
+
+/// Enough turns for fonts to load and springs to land.
+priv const TURNS: u64 = 40
+/// Drawn at two pixels a point, so the file is 1024 pixels wide.
+priv const ICON: f32 = 512.0
+
+pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
+    provide { std.sys.Host, ui.WindowHost } {
+        let args = std.os.args()
+        if args.len() < 2 {
+            std.sys.Stdio.eprintln("usage: shots PACKS_DIR OUT_DIR")
+            return 2
+        }
+        std.sys.Fs.make_dir_all(args[1])?
+        let icon = photograph(base(bloodclack.app.Settings {}), ICON, ICON, std.path.join(args[1], "icon.png")) { _m, mut v => bloodclack.app.draw_icon(mut v, ICON) }
+        if !icon {
+            std.sys.Stdio.eprintln("icon: not drawn")
+            return 1
+        }
+        for shot in all_shots() {
+            let m = shot.model.clone()
+            let bank = bloodclack.library.read_pack(args[0], m.switches[m.settings.switch].file)?
+            m.show_waves(bloodclack.app.prepare(bank.downs.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of(), bloodclack.app.prepare(bank.ups.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of())
+            if !take(m, shot.w, shot.h, std.path.join(args[1], "${shot.name}.png")) {
+                std.sys.Stdio.eprintln("${shot.name}: not drawn")
+                return 1
+            }
+        }
+        0
+    }
+}
+
+priv fn all_shots() -> Vec<Shot> {
+    [
+        Shot { name: "rest", model: base(bloodclack.app.Settings {}) }
+        Shot { name: "held", model: bloodclack.app.Model { key_down: true, ..base(bloodclack.app.Settings { switch: 2 }) } }
+        Shot { name: "shaped", model: base(bloodclack.app.Settings { switch: 1, soft_plastic: true, tone: -0.3, force: 0.8, pitch: -1.5 }) }
+        Shot { name: "off", model: base(bloodclack.app.Settings { on: false, switch: 3 }) }
+        Shot { name: "no-access", model: bloodclack.app.Model { hears_keys: false, ..base(bloodclack.app.Settings { switch: 4 }) } }
+        Shot { name: "large", model: base(bloodclack.app.Settings {}), w: 1320.0, h: 860.0 }
+    ]
+}
+
+priv fn base(settings: bloodclack.app.Settings) -> bloodclack.app.Model {
+    bloodclack.app.Model { settings, switches: bloodclack.library.sources(), hears_keys: true }
+}
+
+priv fn take(m: bloodclack.app.Model, w: f32, h: f32, path: str) -> bool needs { ui.WindowHost } {
+    let model = m.clone()
+    model.window_h = h
+    photograph(model, w, h, path) { m, mut v => bloodclack.app.draw(m, mut v) }
+}
+
+priv fn photograph(move model: bloodclack.app.Model, w: f32, h: f32, path: str, draw: |bloodclack.app.Model, mut ui.View<bloodclack.app.Msg>| -> ()) -> bool needs { ui.WindowHost } {
+    let runner = ui.app.Runner.open_headless<ui.app.Main, bloodclack.app.Msg>()
+    defer runner.close()
+    runner.set_idle_wait_ms(5)
+    let state = move model
+    for _ in 0..TURNS {
+        let _ = runner.next(
+            mut state,
+            |_m: bloodclack.app.Model, mut sh: ui.app.Shell<ui.app.Main, bloodclack.app.Msg>| sh.window(ui.app.MAIN, "Bloodclack", w, h),
+            |_id: ui.app.Main, m: bloodclack.app.Model, mut v: ui.View<bloodclack.app.Msg>| draw(m, mut v),
+            |mut m: bloodclack.app.Model, move msg: bloodclack.app.Msg, mut _cmds: ui.Cmds<bloodclack.app.Msg>| m.apply(msg),
+        )
+    }
+    let done = false
+    runner.with_window(ui.app.MAIN) { mut win => done = win.screenshot(path) }
+    done
+}

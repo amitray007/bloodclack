@@ -2,10 +2,7 @@
 namespace bloodclack.app
 
 priv const PRESSES: u64 = 16
-/// Leaves room for a second key that is still ringing.
-priv const CEILING: f32 = 0.6
 priv const SAVE_DELAY_MS: i64 = 400
-priv const WAVE_BARS: u64 = 44
 /// About how long a finger holds a key.
 priv const PREVIEW_MS: i64 = 90
 
@@ -36,6 +33,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
             |m: Model, mut sh: ui.app.Shell<ui.app.Main, Msg>| {
                 sh.window_with(ui.app.MAIN, "Bloodclack", window(m.window_open))
                 sh.on_close(.CloseWindow)
+                sh.on_change { info => Msg.Resized(info.h) }
                 sh.on_quit(.Quit)
                 sh.fd(bloodclack.bridge.Mac.news_fd(), .News)
                 if !m.hears_keys {
@@ -114,8 +112,7 @@ priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodcl
         bloodclack.bridge.Mac.add_press(1, press.view_of())
     }
     bloodclack.bridge.Mac.use_presses()
-    m.down_wave = if downs.is_empty() { [] } else { outline(downs[0].view_of(), WAVE_BARS, CEILING) }
-    m.up_wave = if ups.is_empty() { [] } else { outline(ups[0].view_of(), WAVE_BARS, CEILING) }
+    m.show_waves(downs.view_of(), ups.view_of())
 }
 
 priv fn send_output(s: Settings) needs { bloodclack.bridge.Mac } {

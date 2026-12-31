@@ -16,6 +16,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 blood run bloodclack.library.main --release -- "$input" "$app/Contents/Resources/switches"
 blood build bloodclack.app.main --release -o "$app/Contents/MacOS/Bloodclack"
 cp bridge/Info.plist "$app/Contents/Info.plist"
+cp bridge/AppIcon.icns "$app/Contents/Resources/"
 cp recordings/SOURCES.md LICENSE "$app/Contents/Resources/"
 # Ad-hoc by default. macOS then forgets the Input Monitoring permission after each rebuild.
 codesign --force --sign "${SIGN_IDENTITY:--}" "$app"

@@ -6,15 +6,18 @@ pub const WINDOW_H: f32 = 640.0
 priv const PAD: f32 = 20.0
 priv const GAP: f32 = 16.0
 priv const OUTPUT_W: f32 = 236.0
+/// The controls keep their size; a taller window gives its space to the stage.
+priv const CONTROLS_H: f32 = 244.0
 
 pub fn draw(m: Model, mut v: ui.View<Msg>) {
     let root = v.style(ui.Style { bg: .Some(look().bg) })
     let main_w = v.width() - SIDEBAR_W - 2.0 * PAD
+    let stage_h = std.num.max(m.window_h - 2.0 * PAD - GAP - CONTROLS_H, STAGE_H)
     v.row("root", ui.Box { h: .Fill, style: root }) { mut v =>
         sidebar(mut v, m)
         let pad = v.style(ui.Style { pad: ui.Insets.all(PAD) })
         v.col("main", ui.Box { h: .Fill, gap: GAP, style: pad }) { mut v =>
-            stage(mut v, m, main_w)
+            stage(mut v, m, main_w, stage_h)
             v.row("controls", ui.Box { h: .Fill, gap: GAP }) { mut v =>
                 shape_panel(mut v, m.settings, main_w - OUTPUT_W - GAP)
                 output_panel(mut v, m.settings)
