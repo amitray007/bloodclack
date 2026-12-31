@@ -52,10 +52,7 @@ pub fn shortcut_text(shortcut: u32, key: str) -> str {
 }
 
 priv fn read_shortcut(text: str) -> Option<u32> {
-    let v = try { std.num.parse_u64(text)? } catch {
-        std.Malformed { .. } => return .None
-        std.Overflow => return .None
-    }
+    let .Some(v) = whole_number(text) else { return .None }
     let known = (KEY_CODE | COMMAND | SHIFT | OPTION | CONTROL).to_u64()
     if v <= known && is_safe_shortcut(v.to_u32()) { .Some(v.to_u32() & known.to_u32()) } else { .None }
 }

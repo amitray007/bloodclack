@@ -10,6 +10,7 @@ pub const SHORTCUT_KEPT: u32 = 32
 pub const PANEL_CLICKED: u32 = 64
 pub const PANEL_LEFT: u32 = 128
 pub const SHORTCUT_REMOVED: u32 = 256
+pub const OUTPUTS_CHANGED: u32 = 512
 
 pub extern service Mac {
     /// Opens the sound output and the key thread. False when there is no sound output.
@@ -20,6 +21,15 @@ pub extern service Mac {
     fn add_press(travel: u32, pcm: [f32]) = "bc_mac_add_press"
     fn use_presses() = "bc_mac_use_presses"
     fn set_output(on: bool, gain: f32, width: f32) = "bc_mac_set_output"
+    /// 0 follows the Mac. A device that is not connected plays on the Mac's output until it is back.
+    fn use_output(id: u64) = "bc_mac_use_output"
+    /// Reads the outputs that are connected now, and returns how many there are.
+    fn look_for_outputs() -> u32 = "bc_mac_look_for_outputs"
+    fn output_id(i: u32) -> u64 = "bc_mac_output_id"
+    fn output_name(i: u32, mut out: [u8]) -> u32 = "bc_mac_output_name"
+    /// Milliseconds that the device adds, or 0 when it cannot know.
+    fn output_delay(i: u32) -> u32 = "bc_mac_output_delay"
+    fn output_is_macs(i: u32) -> bool = "bc_mac_output_is_macs"
     fn play(travel: u32) = "bc_mac_play"
     fn set_mouse(on: bool) = "bc_mac_set_mouse"
     /// Switches the sound from any app. 0 removes it. False when another app holds the keys.

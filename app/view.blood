@@ -28,10 +28,11 @@ pub fn draw(m: Model, mut v: ui.View<Msg>) {
                 stage(mut v, m, main_w, stage_h)
                 v.row("controls", ui.Box { h: .Fill, gap: GAP }) { mut v =>
                     shape_panel(mut v, m.settings, main_w - OUTPUT_W - GAP)
-                    output_panel(mut v, m.settings)
+                    output_panel(mut v, m)
                 }
             }
         }
+        output_list(mut v, m, .Window)
         share_sheet(mut v, m)
     }
 }
@@ -59,12 +60,13 @@ priv fn shape_panel(mut v: ui.View<Msg>, s: Settings, w: f32) {
     }
 }
 
-priv fn output_panel(mut v: ui.View<Msg>, s: Settings) {
+priv fn output_panel(mut v: ui.View<Msg>, m: Model) {
     let card = v.style(panel(ui.Insets.all(16.0)))
-    v.col("output", ui.Box { w: .Fixed { pt: OUTPUT_W }, h: .Fill, gap: 28.0, style: card }) { mut v =>
-        v.row("top", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center }) { mut v => caption(mut v, "Output") }
-        level(mut v, "Volume", s.volume, OUTPUT_W - 34.0) { x => Msg.Volume(x) }
-        level(mut v, "Stereo width", s.width, OUTPUT_W - 34.0) { x => Msg.Width(x) }
+    v.col("output", ui.Box { w: .Fixed { pt: OUTPUT_W }, h: .Fill, gap: 20.0, style: card }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center }) { mut v => output_chip(mut v, m, .Window, .Fill) }
+        level(mut v, "Volume", m.settings.volume, OUTPUT_W - 34.0) { x => Msg.Volume(x) }
+        level(mut v, "Stereo width", m.settings.width, OUTPUT_W - 34.0) { x => Msg.Width(x) }
+        late_note(mut v, m)
     }
 }
 

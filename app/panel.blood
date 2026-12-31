@@ -2,7 +2,7 @@
 namespace bloodclack.app
 
 pub const PANEL_W: f32 = 320.0
-pub const PANEL_H: f32 = 392.0
+pub const PANEL_H: f32 = 440.0
 /// Clear space around the panel for its shadow.
 pub const PANEL_MARGIN: f32 = 28.0
 pub const PANEL_CURTAIN_H: f32 = 32.0
@@ -35,6 +35,11 @@ pub fn draw_panel(m: Model, mut v: ui.View<Msg>) {
                         }
                     }
                     level(mut v, "Volume", m.settings.volume, PANEL_W - 2.0 * PANEL_PAD) { x => Msg.Volume(x) }
+                    v.row("output", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                        caption(mut v, "Play keys on")
+                        output_chip(mut v, m, .Panel, .Hug)
+                    }
+                    late_note(mut v, m)
                 }
                 v.spacer("above_live", .Fill, .Fill)
                 // These bring their own space at the sides.
@@ -48,6 +53,7 @@ pub fn draw_panel(m: Model, mut v: ui.View<Msg>) {
                     ui.kit.button(mut v, "quit", "Quit", ui.kit.ButtonStyle { kind: .Ghost, radius: 8.0 }, MODE, .Quit)
                 }
             }
+            output_list(mut v, m, .Panel)
         }
     }
 }

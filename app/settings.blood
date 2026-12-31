@@ -14,6 +14,8 @@ pub struct Settings {
     /// 0 plays every key in the middle; 1 spreads the keyboard from ear to ear.
     pub width: f32 = 0.35
     pub mouse: bool = false
+    /// The output to play on; see `output.blood`. It is kept while the device is away.
+    pub output: u64 = FOLLOW_MAC
     /// Switches the sound from any app; see `shortcut.blood`.
     pub shortcut: u32 = NO_SHORTCUT
 }
@@ -52,6 +54,7 @@ pub fn Settings.to_text(s: Settings, switches: [str]) -> str {
     out.push("volume = ${audio.fmt_fixed(s.volume, 2)}\n")
     out.push("width = ${audio.fmt_fixed(s.width, 2)}\n")
     out.push("mouse = ${s.mouse}\n")
+    out.push("output = ${s.output}\n")
     out.push("shortcut = ${s.shortcut}\n")
     out
 }
@@ -77,6 +80,7 @@ priv fn Settings.set(mut s: Settings, name: str, value: str, switches: [str]) {
         "volume" => s.volume = number(value, 0.0, 1.0) ?? s.volume
         "width" => s.width = number(value, 0.0, 1.0) ?? s.width
         "mouse" => s.mouse = value == "true"
+        "output" => s.output = whole_number(value) ?? s.output
         "shortcut" => s.shortcut = read_shortcut(value) ?? s.shortcut
         _ => {}
     }
@@ -89,6 +93,13 @@ priv fn index_of(names: [str], want: str) -> Option<u64> {
         }
     }
     .None
+}
+
+priv fn whole_number(text: str) -> Option<u64> {
+    try { .Some(std.num.parse_u64(text)?) } catch {
+        std.Malformed { .. } => .None
+        std.Overflow => .None
+    }
 }
 
 priv fn number(text: str, lowest: f32, highest: f32) -> Option<f32> {

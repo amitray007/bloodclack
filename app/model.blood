@@ -12,6 +12,10 @@ pub enum Msg {
     Volume(f32)
     Width(f32)
     ToggleMouse
+    /// Opens the list of outputs in one of the panes.
+    ChooseOutput(Pane)
+    PickOutput(u64)
+    CloseOutputs
     /// Starts to listen for a new shortcut, or stops and keeps the old one.
     RecordShortcut
     Reset
@@ -49,6 +53,10 @@ pub struct Model {
     pub key_down: bool = false
     /// Counts the presses, so that each one can start its own splash.
     pub presses: u64 = 0
+    /// What can play sound now, as macOS lists it.
+    pub outputs: Vec<Output> = []
+    /// Where the list of outputs is open.
+    pub choosing: Option<Pane> = .None
     pub hears_keys: bool = false
     pub window_open: bool = true
     pub recording: bool = false
@@ -86,6 +94,13 @@ pub fn Model.open_panel(mut m: Model, x: f32, y: f32) {
     m.panel = Panel { open: true, made: true, x, y }
 }
 
+pub fn Model.close_panel(mut m: Model) {
+    m.panel.open = false
+    if m.choosing == .Some(Pane.Panel) {
+        m.choosing = .None
+    }
+}
+
 /// Takes a shared sound from pasted text, or says that there is none.
 pub fn Model.take_share(mut m: Model, text: str) {
     let read = read_share(text, m.settings, m.switches.view_of())
@@ -107,6 +122,12 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
         Msg.Volume(v) => m.settings.volume = v
         Msg.Width(v) => m.settings.width = v
         Msg.ToggleMouse => m.settings.mouse = !m.settings.mouse
+        Msg.ChooseOutput(pane) => m.choosing = .Some(pane)
+        Msg.CloseOutputs => m.choosing = .None
+        Msg.PickOutput(id) => {
+            m.settings.output = id
+            m.choosing = .None
+        }
         Msg.RecordShortcut => {
             m.recording = !m.recording
             m.refusal = .None
@@ -116,7 +137,7 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
         Msg.PreviewUp => m.move_key(false)
         Msg.ShowWindow => {
             m.window_open = true
-            m.panel.open = false
+            m.close_panel()
         }
         Msg.OpenShare => {
             m.share_open = true
@@ -128,6 +149,7 @@ pub fn Model.apply(mut m: Model, msg: Msg) {
         Msg.CloseWindow => {
             m.window_open = false
             m.recording = false
+            m.choosing = .None
         }
         Msg.Resized(w, h) => {
             m.window_w = w
