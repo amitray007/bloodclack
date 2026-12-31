@@ -1,0 +1,147 @@
+/// The app's blood: on the key, along the top of the stage, and as a single drop.
+namespace bloodclack.paint
+
+/// A run of blood down a wall, with a bead at its lower end.
+priv fn run_down(mut flows: Vec<Flow>, x: f32, top: f32, bottom: f32, r: f32) {
+    flows.push(Flow { x0: x, y0: top, r0: r * 1.25, x1: x + r * 0.15, y1: bottom, r1: r * 0.72 })
+    flows.push(bead(x + r * 0.15, bottom, r * 1.2))
+}
+
+/// A drop whose round part has radius `r` and its middle at `x`, `y`.
+priv fn drop_at(mut flows: Vec<Flow>, x: f32, y: f32, r: f32) {
+    flows.push(Flow { x0: x, y0: y - 2.1 * r, r0: r * 0.06, x1: x, y1: y, r1: r })
+}
+
+/// Size of the key's blood in points: the keycap with its well.
+pub const KEY_ART_W: f32 = 188.0
+pub const KEY_ART_H: f32 = 192.0
+
+/// Blood on the keycap: a drop in the dish, a pool on its lower lip that runs down the front,
+/// a spill over the left shoulder, and spatter.
+pub fn key_blood() -> Vec<Flow> {
+    let flows: Vec<Flow> = []
+    drop_at(mut flows, 94.0, 82.0, 17.0)
+    for (x, y, r) in [(47.0f32, 119.0f32, 6.0f32), (58.0, 126.0, 8.0), (73.0, 127.0, 7.0), (89.0, 125.0, 6.5), (105.0, 128.0, 9.0), (121.0, 127.0, 7.5), (136.0, 123.0, 6.0), (145.0, 116.0, 4.0)] {
+        flows.push(bead(x, y, r))
+    }
+    for (x, bottom, r) in [(50.0f32, 143.0f32, 3.6f32), (63.0, 168.0, 5.0), (79.0, 146.0, 3.4), (92.0, 157.0, 3.8), (107.0, 178.0, 5.8), (124.0, 152.0, 3.8), (137.0, 164.0, 4.2)] {
+        run_down(mut flows, x, 126.0, bottom, r)
+    }
+    for (x, y, r) in [(30.0f32, 27.0f32, 9.0f32), (43.0, 21.0, 7.0), (24.0, 38.0, 6.0), (56.0, 18.0, 4.5)] {
+        flows.push(bead(x, y, r))
+    }
+    run_down(mut flows, 23.0, 36.0, 92.0, 4.2)
+    run_down(mut flows, 34.0, 30.0, 61.0, 3.6)
+    for (x, y, r) in [(136.0f32, 41.0f32, 2.8f32), (144.0, 52.0, 1.7), (127.0, 34.0, 1.5), (149.0, 38.0, 1.2), (122.0, 47.0, 1.1), (60.0, 98.0, 1.6), (164.0, 74.0, 2.2), (167.0, 86.0, 1.3)] {
+        flows.push(bead(x, y, r))
+    }
+    flows
+}
+
+pub const CURTAIN_H: f32 = 104.0
+/// The headline starts at the left and the reset button ends at the right; runs stay short there.
+priv const HEADLINE_W: f32 = 330.0
+priv const BUTTON_W: f32 = 120.0
+priv const SHORT: f32 = 9.0
+
+/// Blood along the top edge of a stage `w` points wide.
+pub fn curtain_blood(w: f32) -> Vec<Flow> {
+    let flows: Vec<Flow> = [Flow { x0: -20.0, y0: -7.0, r0: 10.0, x1: w + 20.0, y1: -7.0, r1: 10.0 }]
+    let rng: u64 = 0xB100D
+    let x: f32 = 10.0
+    while x < w {
+        let long = 0.5 + 0.5 * audio.rng_bipolar(mut rng)
+        let r = 2.6 + 1.6 * (0.5 + 0.5 * audio.rng_bipolar(mut rng))
+        let free = x > HEADLINE_W && x < w - BUTTON_W
+        // Few runs are long, as in life: the square keeps most of them short.
+        let bottom = if free { SHORT + 78.0 * long * long } else { 3.0 + SHORT * long }
+        run_down(mut flows, x, 0.0, bottom, r)
+        x += 15.0 + 13.0 * (1.0 + audio.rng_bipolar(mut rng))
+    }
+    flows
+}
+
+/// One drop with its shadow in a box of `w` by `h` points.
+pub fn single_drop(w: f32, h: f32) -> Vec<Flow> {
+    let flows: Vec<Flow> = []
+    let r = std.f32.min(w * 0.34, h * 0.25)
+    drop_at(mut flows, w * 0.5, h - r - 7.0, r)
+    flows
+}
+
+/// Side of the square that holds the spatter, in points.
+pub const SPATTER_SIZE: f32 = 332.0
+priv const SPATTER_DROPS: u64 = 30
+
+/// Drops thrown out from under the key, with thin tails that point back at it.
+pub fn spatter_blood() -> Vec<Flow> {
+    let flows: Vec<Flow> = []
+    let rng: u64 = 0x5EA7
+    let middle = SPATTER_SIZE * 0.5
+    for i in 0..SPATTER_DROPS {
+        let angle = audio.TAU_F32 * (i.to_f32() + 0.38 * audio.rng_bipolar(mut rng)) / SPATTER_DROPS.to_f32()
+        let speed = 0.5 + 0.5 * audio.rng_bipolar(mut rng)
+        // Small drops fly further than large ones.
+        let r = 1.3 + 3.6 * (1.0 - speed) * (1.0 - speed)
+        let away = 116.0 + 40.0 * speed
+        let (dx, dy) = (std.f32.cos(angle), std.f32.sin(angle))
+        let tail = away - r * (2.6 + 2.0 * speed)
+        flows.push(Flow { x0: middle + dx * tail, y0: middle + dy * tail, r0: r * 0.12, x1: middle + dx * away, y1: middle + dy * away, r1: r })
+    }
+    flows
+}
+
+/// The two halves of a sound as blood: from each side of the key a strand swings up and down
+/// like the trace of a heartbeat. It swings as far as the sound is loud there.
+pub fn wave_blood(down: [f32], up: [f32], w: f32, h: f32, gap: f32, margin: f32) -> Vec<Flow> {
+    let flows: Vec<Flow> = []
+    half_wave(mut flows, down, w * 0.5, h, -1.0, gap, w * 0.5 - margin)
+    half_wave(mut flows, up, w * 0.5, h, 1.0, gap, w * 0.5 - margin)
+    flows
+}
+
+/// Space above and below the widest swing, for the drops and their shadow.
+priv const WAVE_ROOM: f32 = 22.0
+/// Straight pieces between two turns of the strand.
+priv const PIECES: u64 = 8
+
+priv fn half_wave(mut flows: Vec<Flow>, bars: [f32], middle: f32, h: f32, side: f32, from: f32, to: f32) {
+    if bars.is_empty() {
+        return
+    }
+    let y = h * 0.5
+    let step = (to - from) / bars.len().to_f32()
+    let strand: u32 = if side < 0.0 { 1 } else { 2 }
+    let (x0, y0, r0) = (middle + side * (from - 6.0), y, 3.4f32)
+    for i in 0..bars.len() {
+        let swing = bars[i] * (y - WAVE_ROOM)
+        let turn = if i % 2 == 0 { y - swing } else { y + swing }
+        let start = y0
+        let thin = 1.3 + 2.3 * std.f32.sqrt(bars[i])
+        let was = r0
+        let left = x0
+        let right = middle + side * (from + (i.to_f32() + 0.5) * step)
+        for n in 1..(PIECES + 1) {
+            let t = n.to_f32() / PIECES.to_f32()
+            // Slow at each turn and fast between, so the turns are round.
+            let ease = 0.5 - 0.5 * std.f32.cos(t * audio.TAU_F32 * 0.5)
+            let x = left + (right - left) * t
+            let ny = start + (turn - start) * ease
+            let r = was + (thin - was) * t
+            flows.push(Flow { x0, y0, r0, x1: x, y1: ny, r1: r, strand })
+            x0 = x
+            y0 = ny
+            r0 = r
+        }
+    }
+    flows.push(Flow { x0, y0, r0, x1: middle + side * to, y1: y, r1: 0.8, strand })
+    // Blood gathers in the lower turns, and the largest ones let a drop go.
+    for i in 0..bars.len() {
+        if i % 2 == 1 && bars[i] > 0.05 {
+            let x = middle + side * (from + (i.to_f32() + 0.5) * step)
+            let low = y + bars[i] * (y - WAVE_ROOM)
+            let r = 2.2 + 3.4 * std.f32.sqrt(bars[i])
+            flows.push(bead(x, low + r * 0.5, r))
+        }
+    }
+}

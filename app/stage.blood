@@ -12,39 +12,37 @@ priv const TOP_W: f32 = 122.0
 priv const TOP_H: f32 = 108.0
 priv const WELL: f32 = 12.0
 priv const KEY_TRAVEL: f32 = 9.0
-priv const BAR_TALLEST: f32 = 104.0
-priv const WAVE_MARGIN: f32 = 16.0
+priv const WAVE_H: f32 = 216.0
+priv const WAVE_MARGIN: f32 = 14.0
+/// From the middle of the key to the start of a wave.
+priv const WAVE_GAP: f32 = KEY_W * 0.5 + WELL + 8.0
 priv const GLOW_DISCS: u64 = 72
 priv const GLOW_R: f32 = 300.0
 /// The key lands at once, because it follows a finger; only the light takes time to fade.
 priv const LIGHT: motion.Token = motion.Token { enter: motion.INSTANT.enter, exit: motion.SETTLE.enter }
+/// Drops fly out while the key is down and are gone before they could fall back.
+priv const FLIGHT: motion.Token = motion.Token { enter: motion.SNAP.enter, exit: motion.CAMERA.enter }
 
-/// A key's plastic: dark walls, and a top that is darker above than below, as a hollow is
-/// when lit from above.
+/// The black plastic under the blood. The top is darker above than below, as a hollow is when
+/// lit from above.
 priv struct Plastic {
     wall_top: ui.Color
     wall_low: ui.Color
     dish_top: ui.Color
     dish_low: ui.Color
     edge: ui.Color
-    legend: ui.Color
 }
 
-/// Red while the sound is on, unlit charcoal while it is off.
-priv fn plastic(on: bool) -> Plastic {
-    let k = look()
-    if on {
-        Plastic { wall_top: k.red_dark, wall_low: k.red_deep, dish_top: rgb(0xc42020), dish_low: rgb(0xee4444), edge: k.red_light, legend: rgb(0xffe9e6) }
-    } else {
-        Plastic { wall_top: rgb(0x312c34), wall_low: rgb(0x1a171c), dish_top: rgb(0x37313a), dish_low: rgb(0x4a434d), edge: rgb(0x5d5561), legend: rgb(0xb0a7ad) }
-    }
+priv fn plastic() -> Plastic {
+    Plastic { wall_top: rgb(0x2c262a), wall_low: rgb(0x0f0c0e), dish_top: rgb(0x1b1719), dish_low: rgb(0x393135), edge: rgb(0x574a50) }
 }
 
 priv fn stage(mut v: ui.View<Msg>, m: Model, w: f32, h: f32) {
     let k = look()
-    let zoom = audio.clamp_f32(h / STAGE_H, 1.0, LARGEST_ZOOM)
+    let zoom = stage_zoom(h)
     let on = m.settings.on
     let light = v.spring("light", if m.key_down { 1.0 } else { 0.0 }, LIGHT)
+    let flight = v.spring("flight", if m.key_down { 1.0 } else { 0.0 }, FLIGHT)
     let floor = v.style(ui.Style {
         gradient: .Some(ui.Gradient { from: k.card, to: k.bg, vertical: true })
         radius: RADIUS
@@ -57,15 +55,32 @@ priv fn stage(mut v: ui.View<Msg>, m: Model, w: f32, h: f32) {
             if on {
                 glow(mut c, w * 0.5, h * MIDDLE, GLOW_R * zoom, 0.6 + 0.4 * light)
             }
-            let bar = if on { ui.Color.mix_srgb(k.red, k.red_light, light) } else { rgb(0x5d5561) }
-            wave(mut c, m.down_wave.view_of(), w, h, zoom, -1.0, bar)
-            wave(mut c, m.up_wave.view_of(), w, h, zoom, 1.0, bar)
         }
+        if on {
+            spatter(mut v, m.art.spatter, w * 0.5, h * MIDDLE, zoom, flight, light)
+        }
+        pulse(mut v, m, w, h, zoom, light)
+        v.image("curtain", ui.Size { w, h: bloodclack.paint.CURTAIN_H }, if on { m.art.curtain_wet } else { m.art.curtain_dry })
         v.col("middle", ui.Box { h: .Fill, align: .Center }) { mut v =>
             v.spacer("above", .Fixed { pt: 1.0 }, .Fixed { pt: h * MIDDLE - (KEY_H * 0.5 + WELL) * zoom })
-            keycap(mut v, m.key_down, on, zoom)
+            keycap(mut v, m.key_down, if on { m.art.key_wet } else { m.art.key_dry }, zoom)
         }
         headline(mut v, m)
+    }
+}
+
+priv fn stage_zoom(h: f32) -> f32 {
+    audio.clamp_f32(h / STAGE_H, 1.0, LARGEST_ZOOM)
+}
+
+/// The sound as blood. It swells from the key when a key goes down, like a pulse.
+priv fn pulse(mut v: ui.View<Msg>, m: Model, w: f32, h: f32, zoom: f32, light: f32) {
+    let tall = WAVE_H * zoom
+    let place = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: h * MIDDLE - tall * 0.5, right: 0.0, bottom: 0.0 } })
+    v.col("pulse", ui.Box { style: place }) { mut v =>
+        v.decorative()
+        let beat = v.style(ui.Style { scale: 1.0 + 0.05 * light })
+        v.image_styled("wave", ui.Size { w, h: tall }, m.art.wave, beat)
     }
 }
 
@@ -98,27 +113,27 @@ priv fn glow(mut c: ui.canvas.Ctx, x: f32, y: f32, radius: f32, strength: f32) {
     }
 }
 
-/// One side of the wave, from the key outwards. The impact stands next to the key.
-priv fn wave(mut c: ui.canvas.Ctx, bars: [f32], w: f32, h: f32, zoom: f32, side: f32, bar: ui.Color) {
-    let first = (KEY_W * 0.5 + WELL + WAVE_MARGIN) * zoom
-    let step = (w * 0.5 - first - WAVE_MARGIN) / bars.len().to_f32()
-    let y = h * MIDDLE
-    for i in 0..bars.len() {
-        let x = w * 0.5 + side * (first + i.to_f32() * step)
-        let half = (1.5 + bars[i] * BAR_TALLEST) * zoom
-        let far = i.to_f32() / bars.len().to_f32()
-        let st = ui.canvas.StrokeStyle { width: step * 0.6, ink: bar.with_alpha(1.0 - 0.7 * far) }
-        c.line(ui.canvas.Pt.new(x, y - half), ui.canvas.Pt.new(x, y + half), st)
+priv fn disc(mut c: ui.canvas.Ctx, x: f32, y: f32, r: f32, color: ui.Color) {
+    c.arc(ui.canvas.Pt.new(x, y), r * 0.5, 0.0, audio.TAU_F32, ui.canvas.StrokeStyle { width: r, ink: color })
+}
+
+/// Drops thrown from under the key. They fly outwards as the picture grows.
+priv fn spatter(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f32, flight: f32, light: f32) {
+    let size = bloodclack.paint.SPATTER_SIZE * zoom
+    let place = v.style(ui.Style { pad: ui.Insets { left: x - size * 0.5, top: y - size * 0.5, right: 0.0, bottom: 0.0 } })
+    v.col("spatter", ui.Box { style: place }) { mut v =>
+        v.decorative()
+        let flying = v.style(ui.Style { scale: 0.7 + 0.3 * flight, opacity: audio.clamp_f32(light, 0.0, 1.0) })
+        v.image_styled("drops", ui.Size { w: size, h: size }, drops, flying)
     }
 }
 
-/// A sculpted keycap in its well: side walls, a dished top and a lit edge.
-priv fn keycap(mut v: ui.View<Msg>, down: bool, on: bool, zoom: f32) {
-    let p = plastic(on)
+/// A sculpted keycap in its well, with the blood on top. The blood moves with the key.
+priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, zoom: f32) {
+    let p = plastic()
     let well = v.style(ui.Style {
-        gradient: .Some(ui.Gradient { from: rgb(0x050405), to: look().raised, vertical: true })
+        gradient: .Some(ui.Gradient { from: rgb(0x030203), to: look().raised, vertical: true })
         radius: 38.0 * zoom
-        pad: ui.Insets.all(WELL * zoom)
         shadow_blur: 40.0 * zoom
         shadow_dy: 18.0 * zoom
         shadow_alpha: 0.6
@@ -126,21 +141,22 @@ priv fn keycap(mut v: ui.View<Msg>, down: bool, on: bool, zoom: f32) {
     let sink = if down { KEY_TRAVEL * zoom } else { 0.0 }
     let w = KEY_W * zoom
     let h = KEY_H * zoom
-    v.col("well", ui.Box { w: .Fixed { pt: w + 2.0 * WELL * zoom }, h: .Fixed { pt: h + (KEY_TRAVEL + 2.0 * WELL) * zoom }, style: well }) { mut v =>
-        let drop = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: sink, right: 0.0, bottom: 0.0 }, snap_children: true })
-        v.stack("drop", ui.Box { h: .Fixed { pt: h + sink }, style: drop }) { mut v =>
+    let gap = WELL * zoom
+    v.stack("well", ui.Box { w: .Fixed { pt: w + 2.0 * gap }, h: .Fixed { pt: h + KEY_TRAVEL * zoom + 2.0 * gap }, style: well }) { mut v =>
+        let drop = v.style(ui.Style { pad: ui.Insets { left: gap, top: gap + sink, right: gap, bottom: 0.0 }, snap_children: true })
+        v.stack("drop", ui.Box { style: drop }) { mut v =>
             let walls = v.style(ui.Style {
                 gradient: .Some(ui.Gradient { from: p.wall_top, to: p.wall_low, vertical: true })
                 radius: 28.0 * zoom
                 border_w: 1.0
-                border: .Some(p.wall_top)
+                border: .Some(rgb(0x3b3338))
                 shadow_blur: if down { 6.0 } else { 18.0 }
                 shadow_dy: if down { 2.0 } else { 9.0 }
                 shadow_alpha: 0.55
             })
             v.button_box("press", "", .Fixed { pt: w }, .Fixed { pt: h }, walls, .Preview)
             v.describe_label("Play a press")
-            v.col("face", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.col("face", ui.Box { h: .Fixed { pt: h }, align: .Center }) { mut v =>
                 v.decorative()
                 v.spacer("lift", .Fixed { pt: 1.0 }, .Fixed { pt: 10.0 * zoom })
                 let dish = v.style(ui.Style {
@@ -149,21 +165,23 @@ priv fn keycap(mut v: ui.View<Msg>, down: bool, on: bool, zoom: f32) {
                     border_w: 1.0
                     border: .Some(p.edge)
                 })
-                v.col("top", ui.Box { w: .Fixed { pt: TOP_W * zoom }, h: .Fixed { pt: TOP_H * zoom }, align: .Center, justify: .Center, style: dish }) { mut v =>
-                    let legend = v.style(ui.Style { color: .Some(p.legend), font: ui.Font.aligned(40.0 * zoom, ui.FACE_SEMIBOLD, .Center) })
-                    v.text("legend", "B", legend)
-                }
+                v.rect("top", ui.Box { w: .Fixed { pt: TOP_W * zoom }, h: .Fixed { pt: TOP_H * zoom }, style: dish })
             }
+        }
+        let wash = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: sink, right: 0.0, bottom: 0.0 }, snap_children: true })
+        v.col("wash", ui.Box { style: wash }) { mut v =>
+            v.decorative()
+            v.image("blood", ui.Size { w: bloodclack.paint.KEY_ART_W * zoom, h: bloodclack.paint.KEY_ART_H * zoom }, blood)
         }
     }
 }
 
 /// The app icon: the key alone, in its own light. `size` is the side of the square.
-pub fn draw_icon(mut v: ui.View<Msg>, size: f32) {
+pub fn draw_icon(m: Model, mut v: ui.View<Msg>, size: f32) {
     let k = look()
-    let floor = v.style(ui.Style { gradient: .Some(ui.Gradient { from: rgb(0x2b262e), to: k.bg, vertical: true }) })
+    let floor = v.style(ui.Style { gradient: .Some(ui.Gradient { from: rgb(0x2b1c20), to: k.bg, vertical: true }) })
     v.stack("icon", ui.Box { h: .Fixed { pt: size }, style: floor }) { mut v =>
         v.canvas_static("light", ui.Size { w: size, h: size }) { mut c => glow(mut c, size * 0.5, size * 0.55, size * 0.62, 1.0) }
-        v.col("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => keycap(mut v, false, true, size / 270.0) }
+        v.col("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => keycap(mut v, false, m.art.key_wet, size / 250.0) }
     }
 }

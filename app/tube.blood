@@ -1,0 +1,61 @@
+/// A glass tube filled with blood up to its value. Drag along it, or use the arrow keys.
+namespace bloodclack.app
+
+priv const TUBE_H: f32 = 14.0
+priv const TUBE_BOX_H: f32 = 28.0
+
+priv fn tube(mut v: ui.View<Msg>, name: str, value: f32, w: f32, send: |f32| -> Msg) {
+    let spec = ui.kit.SliderSpec { step: 0.05, width: w }
+    let k = look()
+    v.stack("tube", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: TUBE_BOX_H } }) { mut v =>
+        v.col("glass_row", ui.Box { h: .Fill, justify: .Center }) { mut v =>
+            v.decorative()
+            let glass = v.style(ui.Style {
+                gradient: .Some(ui.Gradient { from: rgb(0x050405), to: rgb(0x2a2429), vertical: true })
+                corners: .Capsule
+                border_w: 1.0
+                border: .Some(rgb(0x4a434d))
+                clip_children: true
+            })
+            v.stack("glass", ui.Box { h: .Fixed { pt: TUBE_H }, style: glass }) { mut v =>
+                let fill = v.style(ui.Style {
+                    gradient: .Some(ui.Gradient { from: rgb(0xd8262b), to: rgb(0x6d0a10), vertical: true })
+                    corners: .Capsule
+                })
+                if value > 0.0 {
+                    v.rect("blood", ui.Box { w: .Fixed { pt: TUBE_H + (w - TUBE_H) * value }, h: .Fixed { pt: TUBE_H }, style: fill })
+                }
+                v.canvas_static("shine", ui.Size { w, h: TUBE_H }) { mut c =>
+                    c.line(ui.canvas.Pt.new(8.0, 4.0), ui.canvas.Pt.new(w - 8.0, 4.0), ui.canvas.StrokeStyle { width: 1.6, ink: k.text.with_alpha(0.22), caps: ui.CAP_ROUND })
+                }
+            }
+        }
+        // The blood ends in a bead that is larger than the tube, to grip.
+        v.canvas_static("bead", ui.Size { w, h: TUBE_BOX_H }) { mut c =>
+            let x = TUBE_BOX_H * 0.5 + (w - TUBE_BOX_H) * value
+            let y = TUBE_BOX_H * 0.5
+            disc(mut c, x, y + 1.5, 11.5, rgb(0x050405).with_alpha(0.5))
+            disc(mut c, x, y, 10.5, rgb(0x7d0c12))
+            disc(mut c, x, y - 0.8, 9.2, rgb(0xc91c22))
+            disc(mut c, x - 1.0, y - 1.8, 6.4, rgb(0xe23238))
+            disc(mut c, x - 3.2, y - 4.0, 2.2, rgb(0xffe4e1).with_alpha(0.9))
+        }
+        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), corners: .Capsule })
+        let more = ui.kit.slider_step_by(value, 1, spec)
+        let less = ui.kit.slider_step_by(value, -1, spec)
+        v.button_box("grip", "", .Fill, .Fill, clear, send(more))
+        v.describe_label(name)
+        v.describe_range(value, spec.min, spec.max, true, true)
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+            if ev.kind is .Cancel {
+                return .None
+            }
+            let next = ui.kit.slider_from_ratio((ev.x - ev.rect.x - TUBE_BOX_H * 0.5) / (ev.rect.w - TUBE_BOX_H), spec)
+            if next == value { .None } else { .Some(send(next)) }
+        })
+        v.on_key(.Right, ui.Mods {}, send(more))
+        v.on_key(.Up, ui.Mods {}, send(more))
+        v.on_key(.Left, ui.Mods {}, send(less))
+        v.on_key(.Down, ui.Mods {}, send(less))
+    }
+}

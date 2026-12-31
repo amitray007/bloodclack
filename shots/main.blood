@@ -22,7 +22,7 @@ pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
             return 2
         }
         std.sys.Fs.make_dir_all(args[1])?
-        let icon = photograph(base(bloodclack.app.Settings {}), ICON, ICON, std.path.join(args[1], "icon.png")) { _m, mut v => bloodclack.app.draw_icon(mut v, ICON) }
+        let icon = photograph(base(bloodclack.app.Settings {}), ICON, ICON, std.path.join(args[1], "icon.png")) { m, mut v => bloodclack.app.draw_icon(m, mut v, ICON) }
         if !icon {
             std.sys.Stdio.eprintln("icon: not drawn")
             return 1
@@ -57,6 +57,7 @@ priv fn base(settings: bloodclack.app.Settings) -> bloodclack.app.Model {
 
 priv fn take(m: bloodclack.app.Model, w: f32, h: f32, path: str) -> bool needs { ui.WindowHost } {
     let model = m.clone()
+    model.window_w = w
     model.window_h = h
     photograph(model, w, h, path) { m, mut v => bloodclack.app.draw(m, mut v) }
 }
@@ -73,6 +74,11 @@ priv fn photograph(move model: bloodclack.app.Model, w: f32, h: f32, path: str, 
             |_id: ui.app.Main, m: bloodclack.app.Model, mut v: ui.View<bloodclack.app.Msg>| draw(m, mut v),
             |mut m: bloodclack.app.Model, move msg: bloodclack.app.Msg, mut _cmds: ui.Cmds<bloodclack.app.Msg>| m.apply(msg),
         )
+        let painted = false
+        let _ = runner.with_window(ui.app.MAIN) { mut win => painted = state.refresh_art(mut win) }
+        if painted {
+            runner.invalidate_others(std.u64.MAX)
+        }
     }
     let done = false
     runner.with_window(ui.app.MAIN) { mut win => done = win.screenshot(path) }

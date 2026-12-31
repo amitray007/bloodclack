@@ -310,7 +310,7 @@ bool bc_mac_listen(void) {
 }
 - (void)showOn:(BOOL)on {
     self.toggle.state = on ? NSControlStateValueOn : NSControlStateValueOff;
-    NSImage *image = [NSImage imageWithSystemSymbolName:on ? @"keyboard.fill" : @"keyboard" accessibilityDescription:on ? @"Bloodclack, sound on" : @"Bloodclack, sound off"];
+    NSImage *image = [NSImage imageWithSystemSymbolName:on ? @"drop.fill" : @"drop" accessibilityDescription:on ? @"Bloodclack, sound on" : @"Bloodclack, sound off"];
     image.template = YES;
     self.item.button.image = image;
 }

@@ -33,7 +33,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
             |m: Model, mut sh: ui.app.Shell<ui.app.Main, Msg>| {
                 sh.window_with(ui.app.MAIN, "Bloodclack", window(m.window_open))
                 sh.on_close(.CloseWindow)
-                sh.on_change { info => Msg.Resized(info.h) }
+                sh.on_change { info => Msg.Resized(info.w, info.h) }
                 sh.on_quit(.Quit)
                 sh.fd(bloodclack.bridge.Mac.news_fd(), .News)
                 if !m.hears_keys {
@@ -73,6 +73,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
                 }
             },
         ) {
+            let painted = false
+            let _ = runner.with_window(ui.app.MAIN) { mut win => painted = model.refresh_art(mut win) }
+            if painted {
+                runner.invalidate_others(std.u64.MAX)
+            }
             if menu_shows != .Some(model.settings.on) {
                 bloodclack.bridge.Mac.show_menu(model.settings.on)
                 menu_shows = .Some(model.settings.on)

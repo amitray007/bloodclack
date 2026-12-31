@@ -2,7 +2,9 @@
 # Builds dist/Bloodclack.app. Needs ffmpeg, Xcode's command line tools and the pinned compiler.
 set -eu
 cd "$(dirname "$0")/.."
-app=dist/Bloodclack.app
+# Built aside and swapped in at the end, so a running copy keeps its files until then.
+app=build/next/Bloodclack.app
+out=dist/Bloodclack.app
 input=build/recordings
 
 mkdir -p "$input"
@@ -20,4 +22,7 @@ cp bridge/AppIcon.icns "$app/Contents/Resources/"
 cp recordings/SOURCES.md LICENSE "$app/Contents/Resources/"
 # Ad-hoc by default. macOS then forgets the Input Monitoring permission after each rebuild.
 codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
-echo "Open $app"
+mkdir -p dist
+rm -rf "$out"
+mv "$app" "$out"
+echo "Open $out"

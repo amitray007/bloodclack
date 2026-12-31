@@ -11,8 +11,8 @@ priv const CONTROLS_H: f32 = 244.0
 
 pub fn draw(m: Model, mut v: ui.View<Msg>) {
     let root = v.style(ui.Style { bg: .Some(look().bg) })
-    let main_w = v.width() - SIDEBAR_W - 2.0 * PAD
-    let stage_h = std.num.max(m.window_h - 2.0 * PAD - GAP - CONTROLS_H, STAGE_H)
+    let main_w = stage_width(m.window_w)
+    let stage_h = stage_height(m.window_h)
     v.row("root", ui.Box { h: .Fill, style: root }) { mut v =>
         sidebar(mut v, m)
         let pad = v.style(ui.Style { pad: ui.Insets.all(PAD) })
@@ -24,6 +24,14 @@ pub fn draw(m: Model, mut v: ui.View<Msg>) {
             }
         }
     }
+}
+
+pub fn stage_width(window_w: f32) -> f32 {
+    window_w - SIDEBAR_W - 2.0 * PAD
+}
+
+priv fn stage_height(window_h: f32) -> f32 {
+    std.num.max(window_h - 2.0 * PAD - GAP - CONTROLS_H, STAGE_H)
 }
 
 priv fn shape_panel(mut v: ui.View<Msg>, s: Settings, w: f32) {
@@ -59,7 +67,7 @@ priv fn level(mut v: ui.View<Msg>, name: str, value: f32, send: |f32| -> Msg) {
             let number = v.style(ink(k.text, 13.0, ui.FACE_SEMIBOLD))
             v.text("value", "${whole(value * 100.0)}%", number)
         }
-        ui.kit.slider(mut v, "slider", name, value, ui.kit.SliderSpec { step: 0.05, width: OUTPUT_W - 34.0 }, MODE, send)
+        tube(mut v, name, value, OUTPUT_W - 34.0, send)
     }
 }
 
