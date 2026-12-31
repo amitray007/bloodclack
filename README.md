@@ -54,7 +54,9 @@ cd bloodclack
 sh scripts/app.sh
 ```
 
-This builds the app and puts it in `/Applications`, where it replaces an older copy. Open it and allow Input Monitoring when it asks. macOS can ask again after each new build, because the app has no paid Apple signature.
+This builds the app and puts it in `/Applications`, where it replaces an older copy. Open it and allow Input Monitoring when it asks. To update, quit Bloodclack and run the script again.
+
+macOS can forget the permission after a new build, because the app has no paid Apple signature. If the app stays silent although it is switched on in the list, remove it there with the minus button and add it again.
 
 It is built and tested on one Mac: a MacBook Pro (M1 Pro) with macOS 27.3. If it fails on yours, please [open an issue](https://github.com/amitray007/bloodclack/issues).
 
@@ -68,8 +70,9 @@ macOS asks for Input Monitoring before any app can notice your keys, so you shou
 - Bloodclack never stores what you type, and it has no network code.
 - The one key it saves is the shortcut you pick.
 - It reads the clipboard only when you click Paste.
+- macOS hides password fields from it, so those stay silent.
 
-All the code that sees a key is in one file you can read: [`bridge/bridge.m`](bridge/bridge.m).
+All the code that sees what you type in other apps is in one file you can read: [`bridge/bridge.m`](bridge/bridge.m).
 
 ## How it works
 
@@ -84,7 +87,7 @@ Now Blood cuts each recording into single presses, reshapes 16 downs and 16 ups 
 | [`app/`](app) | The window and the menu bar panel. |
 | [`bridge/`](bridge) | The only native code: keys, mouse, sound output and the menu bar. |
 | [`library/`](library) | The switches and where they came from. |
-| [`design/`](design) | The screens as an [Elyx](https://github.com/elyx-design/elyx) project. |
+| [`design/`](design) | The screens as an [Elyx](https://elyx.design) project. |
 
 To check a change, run `blood check && blood lint && blood test`. To see every state of the window without opening it, run `sh scripts/shots.sh`.
 
