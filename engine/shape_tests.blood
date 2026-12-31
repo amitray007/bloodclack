@@ -39,15 +39,8 @@ test "an octave up halves the length" {
     assert up.len() >= 2399 && up.len() <= 2400
 }
 
-test "metal plates ring on after the recording and soft plastic does not" {
+test "soft plastic keeps the length and dies away sooner" {
     let press = test_press(1000.0, 0.5)
-    for material in [Material.Aluminium, Material.Brass] {
-        let out = shape_press(press.view_of(), Shape { material }, 48000)
-        assert out.len() > press.len()
-        assert test_energy(out.slice(4800, out.len()).view_of()) > 0.0
-        let tail = out.slice(out.len() - 48, out.len())
-        assert test_energy(tail.view_of()) < 0.0001 * test_energy(out.view_of())
-    }
     let soft = shape_press(press.view_of(), Shape { material: .SoftPlastic }, 48000)
     assert soft.len() == press.len()
     assert test_energy(soft.slice(2400, 4800).view_of()) < 0.1 * test_energy(press.slice(2400, 4800).view_of())
@@ -55,7 +48,7 @@ test "metal plates ring on after the recording and soft plastic does not" {
 
 test "every extreme setting stays finite" {
     let press = test_press(1000.0, 0.5)
-    for material in [Material.AsRecorded, Material.SoftPlastic, Material.Aluminium, Material.Brass] {
+    for material in [Material.AsRecorded, Material.SoftPlastic] {
         for end in [-1.0f32, 1.0] {
             let shape = Shape { material, tone: end, force: end, pitch: 12.0 * end }
             let all_finite = shape_press(press.view_of(), shape, 48000).view_of().all { x => std.f32.is_finite(x) }

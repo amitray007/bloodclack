@@ -25,13 +25,15 @@ Sound comes before the window, the visualizer and every other feature. If neithe
 
 ## Second experiment: the engine against the recording
 
-`scripts/blind-test.sh` builds a page with six blind pairs. Three play single presses cut from a recording against that recording. Three play the same presses reshaped by Blood. After Reveal, the page runs the engine live as you type.
+`scripts/blind-test.sh` builds the page. The judged version had six blind pairs: three played single presses cut from a recording against that recording, and three played the same presses reshaped by Blood. After Reveal, the page runs the engine live as you type.
 
 | Result | Next step |
 |---|---|
 | Playback as good or better | Start the app |
 | Playback loses | Improve the slicing first |
 | A reshaped sound loses | Tune or drop that material |
+
+**Result, 31 December 2026:** Blood was as good or better in all three playback pairs, so the app starts. Among the reshaped pairs, soft plastic on creamy held up. Brass on deep thock and aluminium on sharp click lost, so both metals are dropped. One pair was marked as not good enough; the result does not say which.
 
 ## Releases
 

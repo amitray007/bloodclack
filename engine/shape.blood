@@ -2,13 +2,11 @@
 /// network calls.
 namespace bloodclack.engine
 
-/// What the key strikes. Each one is added to the recorded sound, which stays the source.
+/// What the key strikes. The recorded sound stays the source.
 @derive(Copy, Eq, Show)
 pub enum Material {
     AsRecorded
     SoftPlastic
-    Aluminium
-    Brass
 }
 
 @derive(Copy)
@@ -20,15 +18,6 @@ pub struct Shape {
     pub force: f32 = 0.5
     /// Semitones above or below the recording.
     pub pitch: f32 = 0.0
-}
-
-/// One ringing frequency of a plate.
-@derive(Copy)
-priv struct Ring {
-    hz: f32
-    /// Time to fall by 60 dB.
-    decay_ms: f32
-    gain: f32
 }
 
 priv const TILT_HZ: f32 = 1200.0
@@ -111,71 +100,7 @@ priv fn apply_material(mut out: Vec<f32>, material: Material, sr: f32) {
             shelves(mut out, 2800.0, 2.0, -9.0, sr)
             shorten(mut out, 70.0, sr)
         }
-        Material.Aluminium => add_rings(mut out, rings_of(material).view_of(), -3.0, sr)
-        Material.Brass => add_rings(mut out, rings_of(material).view_of(), -1.0, sr)
     }
-}
-
-/// Stiff light plates ring high and long; dense ones ring lower. Ratios are uneven, as in plates.
-priv fn rings_of(material: Material) -> Vec<Ring> {
-    match material {
-        Material.Aluminium => [
-            Ring { hz: 1870.0, decay_ms: 90.0, gain: 0.7 }
-            Ring { hz: 3120.0, decay_ms: 110.0, gain: 1.0 }
-            Ring { hz: 4730.0, decay_ms: 80.0, gain: 0.8 }
-            Ring { hz: 6910.0, decay_ms: 55.0, gain: 0.5 }
-        ]
-        Material.Brass => [
-            Ring { hz: 640.0, decay_ms: 70.0, gain: 1.0 }
-            Ring { hz: 1130.0, decay_ms: 95.0, gain: 0.9 }
-            Ring { hz: 1980.0, decay_ms: 85.0, gain: 0.7 }
-            Ring { hz: 3240.0, decay_ms: 60.0, gain: 0.4 }
-        ]
-        _ => []
-    }
-}
-
-priv fn tail_frames(rings: [Ring], sr: f32) -> u64 {
-    let longest: f32 = 0.0
-    for r in rings {
-        if r.decay_ms > longest {
-            longest = r.decay_ms
-        }
-    }
-    (longest * 0.001 * sr).to_u64()
-}
-
-/// Lets the recorded press strike the plate. `level_db` sets the energy of the ring against
-/// the press, so a dull recording and a bright one get the same amount of metal.
-priv fn add_rings(mut out: Vec<f32>, rings: [Ring], level_db: f32, sr: f32) {
-    let press_energy = energy(out.view_of())
-    for _ in 0..tail_frames(rings, sr) {
-        out.push(0.0)
-    }
-    let ringing: Vec<f32> = Vec.filled(out.len(), 0.0)
-    for r in rings {
-        let q = audio.PI_F32 * r.hz * r.decay_ms * 0.001 / LN_1000
-        let band = audio.CytomicSvf.new_at_sr(r.hz, q, sr)
-        for n in 0..out.len() {
-            ringing[n] = ringing[n] + r.gain * band.step(.BandPass, out[n])
-        }
-    }
-    let ring_energy = energy(ringing.view_of())
-    if ring_energy <= 0.0 {
-        return
-    }
-    let mix = audio.db_to_lin(level_db) * std.f32.sqrt(press_energy / ring_energy)
-    for n in 0..out.len() {
-        out[n] = out[n] + mix * ringing[n]
-    }
-}
-
-priv fn energy(xs: [f32]) -> f32 {
-    let sum: f32 = 0.0
-    for x in xs {
-        sum += x * x
-    }
-    sum
 }
 
 /// Low and high shelf from one state-variable filter. 0 dB on both sides changes nothing.

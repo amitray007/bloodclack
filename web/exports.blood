@@ -27,8 +27,6 @@ pub fn bc_next_sample(count: u32, last: u32, seed: u32) -> u32 {
 priv fn material_at(index: u32) -> bloodclack.engine.Material {
     match index {
         1 => .SoftPlastic
-        2 => .Aluminium
-        3 => .Brass
         _ => .AsRecorded
     }
 }

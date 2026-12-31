@@ -339,15 +339,15 @@ function groupText(label, pairIndexes) {
 
 function verdictText() {
   const all = PAIRS.map((_, i) => i);
-  const half = PAIRS.length / 2;
+  const reshaped = all.filter((i) => PAIRS[i].reshaped);
   const neither = session.answers.filter((a) => a.neither).length;
   const held = PAIRS.length - lost(all).length;
   const weak = neither > 0
     ? `<p>You marked ${neither} ${neither === 1 ? "pair" : "pairs"} as not good enough.</p>`
     : "";
   return `<h2>Blood was as good or better in ${held} of ${PAIRS.length} pairs</h2>`
-    + groupText("Played back as recorded", all.slice(0, half))
-    + groupText("Reshaped", all.slice(half)) + weak;
+    + groupText("Played back as recorded", all.filter((i) => !PAIRS[i].reshaped))
+    + groupText("Reshaped", reshaped) + weak;
 }
 
 function update() {
@@ -404,7 +404,7 @@ document.getElementById("restart").addEventListener("click", () => {
   update();
 });
 
-const MATERIALS = ["As recorded", "Soft plastic", "Aluminium", "Brass"];
+const MATERIALS = ["As recorded", "Soft plastic"];
 const SAMPLE_RATE = 48000;
 const LONGEST_PRESS = SAMPLE_RATE;
 const WAV_HEADER = 44;

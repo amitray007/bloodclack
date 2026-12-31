@@ -31,6 +31,7 @@ priv struct Trial {
     hint: str
     source: u64
     start_s: f64
+    reshaped: bool = false
     shape: bloodclack.engine.Shape
 }
 
@@ -93,23 +94,8 @@ priv fn trials() -> Vec<Trial> {
             hint: "One is the recording. In the other, Blood swaps in soft plastic and a darker tone."
             source: 0
             start_s: 8.0
+            reshaped: true
             shape: bloodclack.engine.Shape { material: .SoftPlastic, tone: -0.25 }
-        }
-        Trial {
-            id: "thock-brass"
-            style: "Deep thock, brass"
-            hint: "One is the recording. In the other, Blood adds a brass plate and a darker tone."
-            source: 1
-            start_s: 19.0
-            shape: bloodclack.engine.Shape { material: .Brass, tone: -0.2 }
-        }
-        Trial {
-            id: "click-aluminium"
-            style: "Sharp click, aluminium"
-            hint: "One is the recording. In the other, Blood adds an aluminium plate and a harder press."
-            source: 2
-            start_s: 0.0
-            shape: bloodclack.engine.Shape { material: .Aluminium, force: 0.65 }
         }
     ]
 }
@@ -190,7 +176,7 @@ priv fn write_pair(t: Trial, source: Source, r: Rendered, target: f32, out_dir: 
     std.sys.Fs.write(std.path.join(out_dir, "${t.id}-recorded.wav"), recorded_wav)?
     std.sys.Fs.write(std.path.join(out_dir, "${t.id}-blood.wav"), blood_wav)?
     std.sys.Stdio.eprintln("${t.id}: ${r.events} events, recorded ${level_text(recorded.level)}, blood ${level_text(blood.level)}")
-    let j = "{\"id\":${json(t.id)},\"style\":${json(t.style)},\"hint\":${json(t.hint)},\"events\":${r.events},"
+    let j = "{\"id\":${json(t.id)},\"style\":${json(t.style)},\"hint\":${json(t.hint)},\"events\":${r.events},\"reshaped\":${t.reshaped},"
     j.push("\"versions\":[${version_json("recorded", recorded, recorded_wav.view_of())},")
     j.push("${version_json("blood", blood, blood_wav.view_of())}],\"source\":${source_json(source)}}")
     j

@@ -2,13 +2,13 @@
 
 Mechanical keyboard sounds for your Mac, written in [Blood](https://blood-lang.org).
 
-**Status: there is no app yet.** The sound engine works, and a local test page plays it. The page has six blind pairs, each a recording against the engine. After you pick, you can type and change the material, tone, force and pitch live.
+**Status: there is no app yet.** The sound engine works, and a local test page plays it. The page has four blind pairs, each a recording against the engine. After you pick, you can type and change the material, tone, force and pitch live.
 
 To build the page, install the Blood compiler that `package.blood` pins, `ffmpeg` and `wasm-ld` (from `lld` or a Rust toolchain). Run `scripts/blind-test.sh`, then open `build/blind-test/index.html`. The recordings and their licences are listed in [recordings/SOURCES.md](recordings/SOURCES.md).
 
 ## The idea
 
-Bloodclack cuts openly licensed recordings into single key presses, and Blood reshapes each press as you type. Change the plate from plastic to brass and the sound changes with it. A switch is then a recording and a few numbers, so you can share your settings as a line of text.
+Bloodclack cuts openly licensed recordings into single key presses, and Blood reshapes each press as you type. Soften the plastic, darken the tone or press harder, and the sound changes with it. A switch is then a recording and a few numbers, so you can share your settings as a line of text.
 
 The first version calculated every sound from the parts of a switch. In a [blind test](docs/plan.md#first-experiment-the-blind-test), recordings won all three pairs, so the calculated sounds are gone.
 
