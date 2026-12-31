@@ -1,0 +1,64 @@
+import "images/key-wet.png" as wetBlood
+
+// The black key in its well with the blood on top. Both sink 9px while a key is held.
+export bigKey = frame {
+  width: 188px,
+  height: 189px,
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [stop(0%, #030203), stop(100%, #29252c)]
+    }
+  },
+  shadow: {
+    drop-shadow: {color: #00000099, offset: point(0px, 18px), blur-radius: 40px}
+  },
+  corner-radius: 38px,
+  children: [cap, blood],
+
+  cap = frame {
+    left: 12px,
+    top: 12px,
+    width: 164px,
+    height: 156px,
+    fill: {
+      linear-gradient: {
+        angle: 180deg,
+        stops: [stop(0%, #2c262a), stop(100%, #0f0c0e)]
+      }
+    },
+    border: #3b3338,
+    shadow: {
+      drop-shadow: {
+        color: #0000008c,
+        offset: point(0px, 9px),
+        blur-radius: 18px
+      }
+    },
+    corner-radius: 28px,
+    children: dish,
+
+    dish = frame {
+      left: 21px,
+      top: 10px,
+      width: 122px,
+      height: 108px,
+      fill: {
+        linear-gradient: {
+          angle: 180deg,
+          stops: [stop(0%, #1b1719), stop(100%, #393135)]
+        }
+      },
+      border: #574a50,
+      corner-radius: 22px
+    }
+  }
+
+  blood = frame {
+    left: 0px,
+    top: 0px,
+    width: 188px,
+    height: 192px,
+    fill: {image: {ref: wetBlood, sizing: .stretch}}
+  }
+}

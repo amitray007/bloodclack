@@ -1,0 +1,142 @@
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+import "components/dial.elyx" as dials
+import "icons/dial-tone.svg" as toneTicks
+import "icons/hand-tone.svg" as toneHand
+import "icons/dial-force.svg" as forceTicks
+import "icons/hand-force.svg" as forceHand
+import "icons/dial-pitch.svg" as pitchTicks
+import "icons/hand-pitch.svg" as pitchHand
+
+export shapePanel = frame {
+  width: 428px,
+  height: 244px,
+  layout: {stack: {direction: .column, item-gap: 14px}},
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [
+        stop(0%, colorTokens.colors.card),
+        stop(100%, colorTokens.colors.card-low)
+      ]
+    }
+  },
+  border: colorTokens.colors.line,
+  corner-radius: lengthTokens.lengths.radius-card,
+  padding: 16px,
+  children: [top, row],
+
+  top = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [caption, plastic],
+
+    caption = text {
+      fill: colorTokens.colors.muted,
+      contents: "Shape",
+      font-size: 13,
+      font-style: "Medium"
+    }
+
+    plastic = frame {
+      width: 208px,
+      height: 30px,
+      layout: {stack: {}},
+      fill: colorTokens.colors.bg,
+      corner-radius: lengthTokens.lengths.radius-control,
+      padding: 2px,
+      children: [recorded, soft],
+
+      recorded = frame {
+        width: 50%,
+        height: 26px,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        children: recordedLabel,
+
+        recordedLabel = text {
+          fill: colorTokens.colors.muted,
+          contents: "As recorded",
+          font-size: 12
+        }
+      }
+
+      soft = frame {
+        width: 50%,
+        height: 26px,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        fill: colorTokens.colors.raised,
+        corner-radius: 6px,
+        children: softLabel,
+
+        softLabel = text {
+          fill: colorTokens.colors.ink,
+          contents: "Soft plastic",
+          font-size: 12,
+          font-style: "Medium"
+        }
+      }
+    }
+  }
+
+  row = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-evenly}},
+    children: [tone, force, pitch],
+
+    tone = frame : dials.dial {
+      face {
+        ticks {
+          contents: toneTicks
+        }
+
+        hand {
+          contents: toneHand
+        }
+      }
+
+      amount {
+        contents: "-30%"
+      }
+    }
+
+    force = frame : dials.dial {
+      face {
+        ticks {
+          contents: forceTicks
+        }
+
+        hand {
+          contents: forceHand
+        }
+      }
+
+      label {
+        contents: "Force"
+      }
+
+      amount {
+        contents: "+60%"
+      }
+    }
+
+    pitch = frame : dials.dial {
+      face {
+        ticks {
+          contents: pitchTicks
+        }
+
+        hand {
+          contents: pitchHand
+        }
+      }
+
+      label {
+        contents: "Pitch"
+      }
+
+      amount {
+        contents: "-1.5 semitones"
+      }
+    }
+  }
+}

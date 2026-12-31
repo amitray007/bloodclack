@@ -1,0 +1,32 @@
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+
+@variants(primaryButton)
+export button = frame {
+  left: 0px,
+  top: 0px,
+  height: 32px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: colorTokens.colors.card,
+  border: colorTokens.colors.edge,
+  corner-radius: lengthTokens.lengths.radius-control,
+  padding: [0px, 12px],
+  children: label,
+
+  label = text {
+    fill: colorTokens.colors.ink,
+    contents: "Reset",
+    font-size: 13,
+    font-style: "Medium"
+  }
+}
+
+export primaryButton = frame : button {
+  top: 80px,
+  border[0].color: colorTokens.colors.red,
+  fill[0].color: colorTokens.colors.red,
+
+  label {
+    contents: "Copy"
+  }
+}

@@ -1,0 +1,8 @@
+export lengths = tokens {
+  radius-window: 12,
+  radius-card: 16,
+  radius-row: 12,
+  radius-control: 8,
+  gap: 16,
+  pad: 20
+}

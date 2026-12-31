@@ -67,7 +67,7 @@ Black plastic and wet blood. Blood is the only accent, and it marks what is live
 - **Sound off:** the blood dries.
 - **Motion:** the key moves at once, because it follows a finger. Drops fly out from under it and the strands swell, then both settle.
 
-`paint/` draws the blood in code, so there are no image files to license.
+`paint/` draws the blood in code, so there are no outside images to license. `design/` is an Elyx project: new screens are drawn there and accepted before they are built. Its pictures come from `paint/`.
 
 ## Claims
 

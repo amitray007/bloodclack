@@ -1,0 +1,6 @@
+{
+  "name": "Bloodclack",
+  "baseAppearance": "dark",
+  "canvasColor": { "file": "tokens/colors.elyx", "token": "colors.canvas" },
+  "color": { "encoding": "hex" }
+}

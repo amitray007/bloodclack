@@ -1,0 +1,30 @@
+import "tokens/colors.elyx" as colorTokens
+
+@variants(toggleOff)
+export toggle = frame {
+  left: 0px,
+  top: 0px,
+  width: 44px,
+  height: 20px,
+  fill: colorTokens.colors.red,
+  corner-radius: 10px,
+  children: knob,
+
+  knob = frame {
+    top: 2px,
+    right: 2px,
+    width: 26px,
+    height: 16px,
+    fill: colorTokens.colors.ink,
+    corner-radius: 8px
+  }
+}
+
+export toggleOff = frame : toggle {
+  top: 68px,
+  fill[0].color: colorTokens.colors.edge,
+
+  knob {
+    right: 16px
+  }
+}

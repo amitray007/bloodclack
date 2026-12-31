@@ -1,0 +1,67 @@
+import "tokens/colors.elyx" as colorTokens
+import "icons/dial-middle.svg" as ticksMiddle
+import "icons/hand-middle.svg" as handMiddle
+
+export dial = frame {
+  width: 124px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 2px}},
+  children: [face, label, amount],
+
+  face = frame {
+    width: 124px,
+    height: 124px,
+    children: [ticks, cap, hand],
+
+    ticks = asset {
+      left: 0px,
+      top: 0px,
+      width: 124px,
+      height: 124px,
+      contents: ticksMiddle
+    }
+
+    cap = frame {
+      left: 24px,
+      top: 24px,
+      width: 76px,
+      height: 76px,
+      fill: {
+        linear-gradient: {
+          angle: 180deg,
+          stops: [stop(0%, #3b353e), stop(100%, colorTokens.colors.card)]
+        }
+      },
+      border: colorTokens.colors.edge,
+      shadow: {
+        drop-shadow: {
+          color: #00000080,
+          offset: point(0px, 8px),
+          blur-radius: 16px
+        }
+      },
+      corner-radius: 38px
+    }
+
+    hand = asset {
+      left: 0px,
+      top: 0px,
+      width: 124px,
+      height: 124px,
+      contents: handMiddle
+    }
+  }
+
+  label = text {
+    fill: colorTokens.colors.muted,
+    contents: "Tone",
+    font-size: 12,
+    font-style: "Medium"
+  }
+
+  amount = text {
+    fill: colorTokens.colors.ink,
+    contents: "0%",
+    font-size: 14,
+    font-style: "SemiBold"
+  }
+}

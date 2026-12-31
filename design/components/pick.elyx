@@ -1,0 +1,20 @@
+import "tokens/colors.elyx" as colorTokens
+import "components/swatch.elyx" as swatches
+
+// One switch in the panel. The full list with its details stays in the window.
+export pick = frame {
+  left: 0px,
+  top: 0px,
+  width: 50px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 6px}},
+  children: [housing, label],
+
+  housing = frame : swatches.swatch {}
+
+  label = text {
+    fill: colorTokens.colors.muted,
+    contents: "Creamy",
+    font-size: 11,
+    font-style: "Medium"
+  }
+}

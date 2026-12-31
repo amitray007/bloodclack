@@ -1,0 +1,97 @@
+import "tokens/colors.elyx" as colorTokens
+import "tokens/lengths.elyx" as lengthTokens
+import "components/big-key.elyx" as keys
+import "components/button.elyx" as buttons
+import "images/curtain-wet.png" as curtainWet
+import "images/wave-thock.png" as waveThock
+
+export stage = frame {
+  width: 680px,
+  height: 340px,
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [
+        stop(0%, colorTokens.colors.card),
+        stop(100%, colorTokens.colors.bg)
+      ]
+    }
+  },
+  border: colorTokens.colors.line,
+  corner-radius: lengthTokens.lengths.radius-card,
+  overflow: .clip,
+  children: [light, wave, curtain, bigKey, words, actions],
+
+  light = frame {
+    left: 40px,
+    top: -113px,
+    width: 600px,
+    height: 600px,
+    fill: {
+      radial-gradient: {
+        stops: [
+          stop(0%, opacity(colorTokens.colors.red, 48%)),
+          stop(45%, opacity(colorTokens.colors.red, 28%)),
+          stop(100%, opacity(colorTokens.colors.red, 0%))
+        ]
+      }
+    }
+  }
+
+  // The press on the left, the release on the right. Both follow the dials.
+  wave = frame {
+    left: 0px,
+    top: 79px,
+    width: 680px,
+    height: 216px,
+    fill: {image: {ref: waveThock, sizing: .stretch}}
+  }
+
+  curtain = frame {
+    left: 0px,
+    top: 0px,
+    width: 680px,
+    height: 104px,
+    fill: {image: {ref: curtainWet, sizing: .stretch}}
+  }
+
+  bigKey = frame : keys.bigKey {
+    left: 246px,
+    top: 97px
+  }
+
+  words = frame {
+    left: 24px,
+    top: 20px,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    children: [title, by],
+
+    title = text {
+      fill: colorTokens.colors.ink,
+      contents: "Thock",
+      font-size: 30,
+      font-style: "Bold"
+    }
+
+    by = text {
+      fill: colorTokens.colors.muted,
+      contents: "Switch not named, recorded by aliyahb",
+      font-size: 13
+    }
+  }
+
+  actions = frame {
+    top: 20px,
+    right: 24px,
+    layout: {stack: {item-gap: 8px}},
+    children: [reset, share],
+
+    reset = frame : buttons.button {}
+
+    share = frame : buttons.button {
+      label {
+        contents: "Share"
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+import "tokens/colors.elyx" as colorTokens
+import "icons/stem.svg" as stemIcon
+
+// A switch from above: its housing and the cross of its stem in the real colour.
+export swatch = frame {
+  width: 36px,
+  height: 36px,
+  fill: {
+    linear-gradient: {
+      angle: 180deg,
+      stops: [stop(0%, #3d3741), stop(100%, #1a171c)]
+    }
+  },
+  border: colorTokens.colors.edge,
+  corner-radius: 9px,
+  children: hole,
+
+  hole = frame {
+    left: 7px,
+    top: 7px,
+    width: 22px,
+    height: 22px,
+    fill: colorTokens.colors.bg,
+    corner-radius: 11px,
+    children: stem,
+
+    stem = asset {
+      left: 4px,
+      top: 4px,
+      width: 14px,
+      height: 14px,
+      fill: colorTokens.stems.creamy,
+      contents: stemIcon
+    }
+  }
+}
