@@ -62,7 +62,9 @@ Not planned: accounts, analytics, sound pack stores.
 Black plastic and wet blood. Blood is the only accent, and it marks what is live: the sound, a level, a changed dial. Text and controls stay clear of it. The colours of switch stems are the exception, because they are facts about the switch.
 
 - **Stage:** one black key with blood on it is the star. The strand on its left is the sound of the press, the strand on its right the sound of the release. Each swings as far as the sound is loud, and follows the controls.
-- **Sidebar:** the switches, each with its real stem colour and what the author says was recorded.
+- **Identity:** each switch leaves its own stain, as if its sound were one drop that hits a surface. Nobody draws it: the engine measures the recorded presses and `paint/stain.blood` grows the shape. Low tones hang from the bottom as thick lobes, high tones stand on top as needles. The press shapes the left half and the release the right half. A dark sound is dark blood, a bright one is bright, and a long ring runs further down. The stain on the key follows the dials.
+- **Blood type:** L, T or C for a linear, tactile or clicky switch, and O when the author names none. The sign is + when the measured middle of the sound is above 1,500 Hz.
+- **Sidebar:** the switches, each with its stain as recorded, its type, its real stem colour and what the author says was recorded.
 - **Dials and tubes:** a dial's channel fills with blood from the recording's own value to the hand. Volume and stereo width are glass tubes.
 - **Sound off:** the blood dries.
 - **Motion:** the key moves at once, because it follows a finger. Drops fly out from under it and the strands swell, then both settle.

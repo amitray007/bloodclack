@@ -4,8 +4,8 @@ namespace bloodclack.app
 priv const SIDEBAR_W: f32 = 240.0
 /// Clears the window's traffic lights.
 priv const TITLE_BAR_H: f32 = 44.0
-priv const SWATCH: f32 = 36.0
-priv const STEM: f32 = 14.0
+priv const PORTRAIT: f32 = 44.0
+priv const STEM: f32 = 9.0
 priv const ROW_H: f32 = 42.0
 
 priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
@@ -20,7 +20,7 @@ priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
         }
         v.col("switches", ui.Box { gap: 4.0 }) { mut v =>
             for i in 0..m.switches.len() {
-                switch_row(mut v, i, m.switches[i], i == m.settings.switch)
+                switch_row(mut v, i, m, i == m.settings.switch)
             }
         }
         v.spacer("push", .Fill, .Fill)
@@ -31,47 +31,62 @@ priv fn sidebar(mut v: ui.View<Msg>, m: Model) {
     }
 }
 
-priv fn switch_row(mut v: ui.View<Msg>, i: u64, s: bloodclack.library.Source, picked: bool) {
+priv fn switch_row(mut v: ui.View<Msg>, i: u64, m: Model, picked: bool) {
     let k = look()
+    let s = m.switches[i]
     let row = v.style(ui.Style {
         bg: .Some(if picked { k.raised } else { k.sidebar })
         hover_bg: .Some(if picked { k.raised } else { k.card })
         pressed_bg: .Some(k.raised)
         radius: 12.0
-        pad: ui.Insets.all(8.0)
+        pad: ui.Insets { left: 4.0, top: 4.0, right: 12.0, bottom: 4.0 }
     })
-    v.row_ix(i, ui.Box { align: .Center, gap: 12.0, style: row }) { mut v =>
+    v.row_ix(i, ui.Box { align: .Center, gap: 10.0, style: row }) { mut v =>
         v.on_click(.PickSwitch(i))
         v.describe_label(s.name)
-        swatch(mut v, rgb(s.stem), picked)
-        v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+        portrait(mut v, if i < m.art.portraits.len() { m.art.portraits[i] } else { ui.ImageId.none() }, picked)
+        v.col("words", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             let name = v.style(ink(if picked { k.text } else { k.muted }, 14.0, ui.FACE_SEMIBOLD))
-            v.text("name", s.name, name)
+            v.row("top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("name", s.name, name)
+                if i < m.characters.len() {
+                    let kind = v.style(ink(if picked { k.text } else { k.faint }, 13.0, ui.FACE_BOLD))
+                    v.text("type", blood_type(s.kind, m.characters[i]), kind)
+                    v.describe_label(spoken_type(s.kind, m.characters[i]))
+                }
+            }
             let made = v.style(ink(k.faint, 12.0, ui.FACE_REGULAR))
-            v.text("made", s.switch, made)
+            v.row("what", ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+                stem(mut v, rgb(s.stem))
+                v.text("made", s.switch, made)
+            }
         }
     }
 }
 
-/// A switch from above: its housing and the cross of its stem in the real colour.
-priv fn swatch(mut v: ui.View<Msg>, stem: ui.Color, picked: bool) {
+/// The stain of the switch as recorded.
+priv fn portrait(mut v: ui.View<Msg>, stain: ui.ImageId, picked: bool) {
     let k = look()
-    let size: ui.Sizing = .Fixed { pt: SWATCH }
-    let housing = v.style(ui.Style {
-        gradient: .Some(ui.Gradient { from: rgb(0x3d3741), to: rgb(0x1a171c), vertical: true })
-        radius: 9.0
+    let glass = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: rgb(0x2b2329), to: rgb(0x100d10), vertical: true })
+        radius: 10.0
         border_w: 1.0
-        border: .Some(if picked { k.red } else { rgb(0x4a434d) })
+        border: .Some(if picked { k.red } else { k.line })
+        clip_children: true
     })
-    v.stack("swatch", ui.Box { w: size, h: size, style: housing }) { mut v =>
+    v.stack("portrait", ui.Box { w: .Fixed { pt: PORTRAIT }, h: .Fixed { pt: PORTRAIT }, style: glass }) { mut v =>
         v.decorative()
-        v.canvas_static("stem", ui.Size { w: SWATCH, h: SWATCH }) { mut c =>
-            let mid = SWATCH * 0.5
-            c.arc(ui.canvas.Pt.new(mid, mid), 5.5, 0.0, audio.TAU_F32, ui.canvas.StrokeStyle { width: 11.0, ink: rgb(0x0c0b0d) })
-            let arm = ui.canvas.StrokeStyle { width: 4.0, ink: stem }
-            c.line(ui.canvas.Pt.new(mid - STEM * 0.5, mid), ui.canvas.Pt.new(mid + STEM * 0.5, mid), arm)
-            c.line(ui.canvas.Pt.new(mid, mid - STEM * 0.5), ui.canvas.Pt.new(mid, mid + STEM * 0.5), arm)
-        }
+        v.image("stain", ui.Size { w: PORTRAIT, h: PORTRAIT }, stain)
+    }
+}
+
+/// The cross of the switch's stem in its real colour.
+priv fn stem(mut v: ui.View<Msg>, color: ui.Color) {
+    v.canvas_static("stem", ui.Size { w: STEM, h: STEM }) { mut c =>
+        let mid = STEM * 0.5
+        let arm = ui.canvas.StrokeStyle { width: 3.0, ink: color }
+        c.line(ui.canvas.Pt.new(mid, 0.0), ui.canvas.Pt.new(mid, STEM), arm)
+        c.line(ui.canvas.Pt.new(0.0, mid), ui.canvas.Pt.new(STEM, mid), arm)
     }
 }
 
@@ -95,7 +110,7 @@ priv fn live_rows(mut v: ui.View<Msg>, m: Model) {
 priv fn shortcut_chip(mut v: ui.View<Msg>, m: Model) {
     let k = look()
     let unset = m.settings.shortcut == NO_SHORTCUT
-    let words = if m.recording { "Press keys" } else if unset { "Add shortcut" } else { m.shortcut_name }
+    let words = if m.recording { "Press keys" } else if unset { "Shortcut" } else { m.shortcut_name }
     let chip = v.style(ui.Style {
         bg: .Some(if unset && !m.recording { k.sidebar } else { k.raised })
         hover_bg: .Some(k.raised)

@@ -1,0 +1,31 @@
+namespace bloodclack.engine
+
+priv fn voice_of(hz: f32, level: f32) -> Voice {
+    listen([test_press(hz, level)], 48000)
+}
+
+test "a bright press reads brighter than a dark one, at any loudness" {
+    let dark = voice_of(300.0, 0.5)
+    let bright = voice_of(4000.0, 0.5)
+    assert dark.brightness_hz < 600.0
+    assert bright.brightness_hz > 2500.0
+    assert std.f32.abs(voice_of(300.0, 0.1).brightness_hz - dark.brightness_hz) < 5.0
+}
+
+test "the loudest band holds the tone" {
+    let low = voice_of(150.0, 0.5)
+    let high = voice_of(8000.0, 0.5)
+    assert low.bands.len() == BANDS
+    assert low.bands[0] == 1.0
+    assert high.bands[BANDS - 1] == 1.0
+    assert high.bands[0] < 0.5
+}
+
+test "silence and no presses have a voice without sound" {
+    let quiet: Vec<f32> = Vec.filled(100, 0.0)
+    for v in [listen([], 48000), listen([quiet], 48000)] {
+        assert v.peak == 0.0
+        assert v.ring_ms == 0.0
+        assert v.bands[0] == 0.0
+    }
+}

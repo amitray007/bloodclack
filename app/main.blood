@@ -20,6 +20,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, audio.Error } {
         }
         let folder = settings_folder()
         let model = Model { settings: read_settings(folder, files.view_of()), switches: sources }
+        model.characters = [character_of(b, bloodclack.engine.Shape {}) for b in banks]
         model.hears_keys = bloodclack.bridge.Mac.listen()
         send_presses(banks[model.settings.switch], mut model)
         send_output(model.settings)
@@ -159,7 +160,7 @@ priv fn send_presses(bank: bloodclack.engine.Bank, mut m: Model) needs { bloodcl
         bloodclack.bridge.Mac.add_press(1, press.view_of())
     }
     bloodclack.bridge.Mac.use_presses()
-    m.show_waves(downs.view_of(), ups.view_of())
+    m.show_sound(bank, downs.view_of(), ups.view_of())
 }
 
 priv fn send_output(s: Settings) needs { bloodclack.bridge.Mac } {

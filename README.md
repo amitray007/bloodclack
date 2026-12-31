@@ -20,19 +20,20 @@ The first version calculated every sound from the parts of a switch. In a [blind
 - Separate sounds for key down and key up, with small differences between presses
 - Soft plastic, tone, force and pitch, changed live
 - Stereo placement, so keys on the left sound from the left
+- Mouse clicks, softer than a key, if you turn them on
+- A shortcut that switches the sound from any app
+- A bloodstain and a blood type for each switch, grown from its own recording
 - A key on screen that moves as you type
 - A menu bar item to turn the sound on and off
 
 ## Planned for the first release
 
 - About 12 switches
-- Mouse clicks
-- An on/off shortcut
 - Sharing a switch as text
 
 ## Privacy
 
-macOS asks for Input Monitoring permission before any app can notice your keys. Bloodclack does not store what you type, collect analytics or use the internet. All the code that sees a key is in [bridge/bridge.m](bridge/bridge.m): it keeps only "down or up" and a left-right position. Password fields that block key access stay silent.
+macOS asks for Input Monitoring permission before any app can notice your keys. Bloodclack does not store what you type, collect analytics or use the internet. All the code that sees a key or a mouse button is in [bridge/bridge.m](bridge/bridge.m): it keeps only "down or up" and a left-right position. The one key it saves is the shortcut you pick. Password fields that block key access stay silent.
 
 ## Contributing
 

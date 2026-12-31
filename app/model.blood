@@ -32,6 +32,9 @@ pub enum Msg {
 pub struct Model {
     pub settings: Settings
     pub switches: Vec<bloodclack.library.Source>
+    /// How each switch sounds as recorded, and how the picked one sounds now.
+    pub characters: Vec<bloodclack.paint.Character> = []
+    pub character: bloodclack.paint.Character = bloodclack.paint.Character {}
     /// Outlines of the press and the release as they sound now, for the stage.
     pub down_wave: Vec<f32> = []
     pub up_wave: Vec<f32> = []
@@ -109,8 +112,10 @@ priv const WAVE_BARS: u64 = 22
 /// Loudest peak of a prepared press. Leaves room for a second key that is still ringing.
 pub const CEILING: f32 = 0.6
 
-pub fn Model.show_waves(mut m: Model, downs: [Vec<f32>], ups: [Vec<f32>]) {
+/// Shows how the picked switch sounds now.
+pub fn Model.show_sound(mut m: Model, bank: bloodclack.engine.Bank, downs: [Vec<f32>], ups: [Vec<f32>]) {
     m.wave_number += 1
+    m.character = character_of(bank, m.settings.shape())
     m.down_wave = if downs.is_empty() { [] } else { outline(downs[0].view_of(), WAVE_BARS, CEILING) }
     m.up_wave = if ups.is_empty() { [] } else { outline(ups[0].view_of(), WAVE_BARS, CEILING) }
 }

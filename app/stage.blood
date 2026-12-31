@@ -11,6 +11,12 @@ priv const KEY_H: f32 = 156.0
 priv const TOP_W: f32 = 122.0
 priv const TOP_H: f32 = 108.0
 priv const WELL: f32 = 12.0
+/// The stain on the keycap, in place of a letter.
+priv const LEGEND: ui.Size = ui.Size { w: 112.0, h: 112.0 }
+/// The app icon has a plain drop instead, which still reads at 16 pixels.
+priv const ICON_LEGEND: ui.Size = ui.Size { w: 58.0, h: 76.0 }
+/// Middle of the legend, from the top of the well.
+priv const LEGEND_MIDDLE: f32 = 78.0
 priv const KEY_TRAVEL: f32 = 9.0
 priv const WAVE_H: f32 = 216.0
 priv const WAVE_MARGIN: f32 = 14.0
@@ -57,13 +63,13 @@ priv fn stage(mut v: ui.View<Msg>, m: Model, w: f32, h: f32) {
             }
         }
         if on {
-            spatter(mut v, m.art.spatter, w * 0.5, h * MIDDLE, zoom, flight, light)
+            splash(mut v, m.art.splash, w * 0.5, h * MIDDLE, zoom, flight, light)
         }
         pulse(mut v, m, w, h, zoom, light)
-        v.image("curtain", ui.Size { w, h: bloodclack.paint.CURTAIN_H }, if on { m.art.curtain_wet } else { m.art.curtain_dry })
+        v.image("curtain", ui.Size { w, h: bloodclack.paint.CURTAIN_H }, m.art.curtain)
         v.col("middle", ui.Box { h: .Fill, align: .Center }) { mut v =>
             v.spacer("above", .Fixed { pt: 1.0 }, .Fixed { pt: h * MIDDLE - (KEY_H * 0.5 + WELL) * zoom })
-            keycap(mut v, m.key_down, if on { m.art.key_wet } else { m.art.key_dry }, zoom)
+            keycap(mut v, m.key_down, m.art.key, m.art.stain, LEGEND, zoom)
         }
         headline(mut v, m)
     }
@@ -90,14 +96,29 @@ priv fn headline(mut v: ui.View<Msg>, m: Model) {
     let pad = v.style(ui.Style { pad: ui.Insets.xy(24.0, 20.0) })
     v.row("headline", ui.Box { justify: .SpaceBetween, style: pad }) { mut v =>
         v.col("words", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
-            let name = v.style(ink(k.text, 30.0, ui.FACE_BOLD))
-            v.text("name", s.name, name)
-            let by = v.style(ink(k.muted, 13.0, ui.FACE_REGULAR))
+            v.row("title", ui.Box { w: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+                let name = v.style(ink(k.text, 30.0, ui.FACE_BOLD))
+                v.text("name", s.name, name)
+                type_label(mut v, blood_type(s.kind, m.character), spoken_type(s.kind, m.character))
+            }
+            let nature = v.style(ink(k.text, 14.0, ui.FACE_MEDIUM))
+            v.text("nature", if m.settings.is_shaped() { "Your own mix." } else { s.nature }, nature)
+            let by = v.style(ink(k.muted, 12.0, ui.FACE_REGULAR))
             v.text("by", "${s.switch}, recorded by ${s.author}", by)
         }
         if m.settings.is_shaped() {
             ui.kit.button(mut v, "reset", "Reset", ui.kit.ButtonStyle { radius: 8.0 }, MODE, .Reset)
         }
+    }
+}
+
+/// The label of a blood bag.
+priv fn type_label(mut v: ui.View<Msg>, words: str, spoken: str) {
+    let paper = v.style(ui.Style { bg: .Some(rgb(0xf1e9df)), radius: 5.0, pad: ui.Insets.xy(7.0, 1.0) })
+    v.row("label", ui.Box { w: .Hug, style: paper }) { mut v =>
+        let print = v.style(ink(rgb(0x7d0c12), 16.0, ui.FACE_BOLD))
+        v.text("type", words, print)
+        v.describe_label(spoken)
     }
 }
 
@@ -118,10 +139,10 @@ priv fn disc(mut c: ui.canvas.Ctx, x: f32, y: f32, r: f32, color: ui.Color) {
 }
 
 /// Drops thrown from under the key. They fly outwards as the picture grows.
-priv fn spatter(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f32, flight: f32, light: f32) {
-    let size = bloodclack.paint.SPATTER_SIZE * zoom
+priv fn splash(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f32, flight: f32, light: f32) {
+    let size = bloodclack.paint.SPLASH_SIZE * zoom
     let place = v.style(ui.Style { pad: ui.Insets { left: x - size * 0.5, top: y - size * 0.5, right: 0.0, bottom: 0.0 } })
-    v.col("spatter", ui.Box { style: place }) { mut v =>
+    v.col("splash", ui.Box { style: place }) { mut v =>
         v.decorative()
         let flying = v.style(ui.Style { scale: 0.7 + 0.3 * flight, opacity: audio.clamp_f32(light, 0.0, 1.0) })
         v.image_styled("drops", ui.Size { w: size, h: size }, drops, flying)
@@ -129,7 +150,7 @@ priv fn spatter(mut v: ui.View<Msg>, drops: ui.ImageId, x: f32, y: f32, zoom: f3
 }
 
 /// A sculpted keycap in its well, with the blood on top. The blood moves with the key.
-priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, zoom: f32) {
+priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, mark: ui.ImageId, mark_size: ui.Size, zoom: f32) {
     let p = plastic()
     let well = v.style(ui.Style {
         gradient: .Some(ui.Gradient { from: rgb(0x030203), to: look().raised, vertical: true })
@@ -173,6 +194,11 @@ priv fn keycap(mut v: ui.View<Msg>, down: bool, blood: ui.ImageId, zoom: f32) {
             v.decorative()
             v.image("blood", ui.Size { w: bloodclack.paint.KEY_ART_W * zoom, h: bloodclack.paint.KEY_ART_H * zoom }, blood)
         }
+        let legend = v.style(ui.Style { pad: ui.Insets { left: (KEY_W * 0.5 + WELL - mark_size.w * 0.5) * zoom, top: sink + (LEGEND_MIDDLE - mark_size.h * 0.5) * zoom, right: 0.0, bottom: 0.0 }, snap_children: true })
+        v.col("legend", ui.Box { style: legend }) { mut v =>
+            v.decorative()
+            v.image("mark", ui.Size { w: mark_size.w * zoom, h: mark_size.h * zoom }, mark)
+        }
     }
 }
 
@@ -182,6 +208,6 @@ pub fn draw_icon(m: Model, mut v: ui.View<Msg>, size: f32) {
     let floor = v.style(ui.Style { gradient: .Some(ui.Gradient { from: rgb(0x2b1c20), to: k.bg, vertical: true }) })
     v.stack("icon", ui.Box { h: .Fixed { pt: size }, style: floor }) { mut v =>
         v.canvas_static("light", ui.Size { w: size, h: size }) { mut c => glow(mut c, size * 0.5, size * 0.55, size * 0.62, 1.0) }
-        v.col("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => keycap(mut v, false, m.art.key_wet, size / 250.0) }
+        v.col("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => keycap(mut v, false, m.art.key, m.art.drop, ICON_LEGEND, size / 250.0) }
     }
 }

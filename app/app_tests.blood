@@ -96,3 +96,28 @@ test "an outline follows the press and stays between 0 and 1" {
     assert bars[9] == 0.0
     assert outline([9.0], 10, 0.6)[0] == 1.0
 }
+
+priv fn bank_of(hz: f32) -> bloodclack.engine.Bank {
+    bloodclack.engine.Bank { downs: [bloodclack.engine.test_press(hz, 0.5)], ups: [] }
+}
+
+test "the blood type on the stage is the one in the list until a dial moves" {
+    let m = Model { settings: Settings {}, switches: bloodclack.library.sources() }
+    let bank = bank_of(1300.0)
+    let recorded = character_of(bank, bloodclack.engine.Shape {})
+    m.show_sound(bank, [], [])
+    assert m.character.heat == recorded.heat
+    assert blood_type(.Unnamed, m.character) == "O\u{2212}"
+    m.settings.pitch = 6.0
+    m.show_sound(bank, [], [])
+    assert blood_type(.Unnamed, m.character) == "O+"
+}
+
+test "a blood type names the kind of switch and its sign follows the sound" {
+    let dark = character_of(bank_of(300.0), bloodclack.engine.Shape {})
+    let bright = character_of(bank_of(5000.0), bloodclack.engine.Shape {})
+    assert blood_type(.Unnamed, dark) == "O\u{2212}"
+    assert blood_type(.Clicky, bright) == "C+"
+    assert spoken_type(.Linear, dark) == "blood type L negative"
+    assert bright.heat > dark.heat
+}

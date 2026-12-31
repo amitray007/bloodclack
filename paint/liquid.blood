@@ -33,7 +33,7 @@ priv const DEEP: f32 = 7.0
 priv const SHADOW_X: f32 = 1.0
 priv const SHADOW_Y: f32 = 3.5
 /// A flow changes nothing further away than this: neither the outline nor the shadow.
-priv const REACH: f32 = MELT + 1.0
+priv const REACH: f32 = MELT + 5.0
 /// Closer to the outline than this, the height is too small to matter.
 priv const RIM: f32 = 0.05
 priv const FAR: f32 = 1000.0
@@ -43,6 +43,13 @@ struct Colour {
     r: f32
     g: f32
     b: f32
+}
+
+/// The state of the blood: `heat` runs from 0, dark, to 1, bright.
+@derive(Copy)
+pub struct Blood {
+    pub heat: f32 = 0.6
+    pub wet: bool = true
 }
 
 /// What the liquid is made of.
@@ -55,10 +62,18 @@ struct Substance {
     shine: f32
 }
 
-priv const WET: Substance = Substance {
-    thin: Colour { r: 0.80, g: 0.03, b: 0.05 }
-    thick: Colour { r: 0.52, g: 0.01, b: 0.03 }
-    through: Colour { r: 0.70, g: 0.06, b: 0.05 }
+/// From a vein: dark and slow.
+priv const DARK: Substance = Substance {
+    thin: Colour { r: 0.56, g: 0.01, b: 0.05 }
+    thick: Colour { r: 0.30, g: 0.00, b: 0.03 }
+    through: Colour { r: 0.46, g: 0.02, b: 0.05 }
+    shine: 0.9
+}
+/// From an artery: bright and thin.
+priv const BRIGHT: Substance = Substance {
+    thin: Colour { r: 1.00, g: 0.07, b: 0.05 }
+    thick: Colour { r: 0.76, g: 0.02, b: 0.02 }
+    through: Colour { r: 0.95, g: 0.12, b: 0.06 }
     shine: 1.0
 }
 priv const DRY: Substance = Substance {
@@ -69,11 +84,11 @@ priv const DRY: Substance = Substance {
 }
 
 /// Paints `flows`, given in points, into a picture of `w` by `h` points at `scale` pixels each.
-pub fn paint_liquid(flows: [Flow], w: f32, h: f32, scale: f32, wet: bool) -> Picture {
+pub fn paint_liquid(flows: [Flow], w: f32, h: f32, scale: f32, blood: Blood) -> Picture {
     let pw = (w * scale).to_u64()
     let ph = (h * scale).to_u64()
     let (field, dome) = surface(flows, pw, ph, scale)
-    let stuff = if wet { WET } else { DRY }
+    let stuff = if blood.wet { mixed(DARK, BRIGHT, blood.heat) } else { DRY }
     // Most of a picture is empty, and so stays as it is made here.
     let rgba: Vec<u8> = Vec.filled(pw * ph * 4, 0)
     let lag = (SHADOW_Y * scale).to_u64() * pw + (SHADOW_X * scale).to_u64()
@@ -238,6 +253,14 @@ priv fn light(dome: [f32], x: u64, y: u64, pw: u64, ph: u64, scale: f32, s: Subs
         g: blend(s.thin.g, s.thick.g, thick) * body + s.through.g * away + glint * 0.90
         b: blend(s.thin.b, s.thick.b, thick) * body + s.through.b * away + glint * 0.88
     }
+}
+
+priv fn mixed(a: Substance, b: Substance, t: f32) -> Substance {
+    Substance { thin: mixed_colour(a.thin, b.thin, t), thick: mixed_colour(a.thick, b.thick, t), through: mixed_colour(a.through, b.through, t), shine: blend(a.shine, b.shine, t) }
+}
+
+priv fn mixed_colour(a: Colour, b: Colour, t: f32) -> Colour {
+    Colour { r: blend(a.r, b.r, t), g: blend(a.g, b.g, t), b: blend(a.b, b.b, t) }
 }
 
 priv fn blend(a: f32, b: f32, t: f32) -> f32 {

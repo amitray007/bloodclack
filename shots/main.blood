@@ -13,6 +13,8 @@ priv struct Shot {
 priv const TURNS: u64 = 40
 /// Drawn at two pixels a point, so the file is 1024 pixels wide.
 priv const ICON: f32 = 512.0
+/// Thock rings the longest, so its blood runs furthest down the key.
+priv const ICON_SWITCH: u64 = 1
 
 pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
     provide { std.sys.Host, ui.WindowHost } {
@@ -22,15 +24,23 @@ pub fn main() -> u8 fails { std.sys.IoError, audio.Error } {
             return 2
         }
         std.sys.Fs.make_dir_all(args[1])?
-        let icon = photograph(base(bloodclack.app.Settings {}), ICON, ICON, std.path.join(args[1], "icon.png")) { m, mut v => bloodclack.app.draw_icon(m, mut v, ICON) }
+        let characters: Vec<bloodclack.paint.Character> = []
+        for source in bloodclack.library.sources() {
+            let bank = bloodclack.library.read_pack(args[0], source.file)?
+            characters.push(bloodclack.app.character_of(bank, bloodclack.engine.Shape {}))
+        }
+        let sitter = base(bloodclack.app.Settings { switch: ICON_SWITCH })
+        sitter.character = characters[ICON_SWITCH].clone()
+        let icon = photograph(move sitter, ICON, ICON, std.path.join(args[1], "icon.png")) { m, mut v => bloodclack.app.draw_icon(m, mut v, ICON) }
         if !icon {
             std.sys.Stdio.eprintln("icon: not drawn")
             return 1
         }
         for shot in all_shots() {
             let m = shot.model.clone()
+            m.characters = characters.clone()
             let bank = bloodclack.library.read_pack(args[0], m.switches[m.settings.switch].file)?
-            m.show_waves(bloodclack.app.prepare(bank.downs.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of(), bloodclack.app.prepare(bank.ups.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of())
+            m.show_sound(bank, bloodclack.app.prepare(bank.downs.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of(), bloodclack.app.prepare(bank.ups.view_of(), m.settings.shape(), 1, bloodclack.app.CEILING).view_of())
             if !take(m, shot.w, shot.h, std.path.join(args[1], "${shot.name}.png")) {
                 std.sys.Stdio.eprintln("${shot.name}: not drawn")
                 return 1

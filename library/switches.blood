@@ -7,12 +7,24 @@ priv const PREFERRED_LUFS: f32 = -20.0
 /// Leaves room for the hardest force and for overlapping keys.
 priv const CEILING_DBFS: f32 = -12.0
 
+/// How the switch works, as far as the author says what it is.
+@derive(Copy, Eq)
+pub enum Kind {
+    Linear
+    Tactile
+    Clicky
+    Unnamed
+}
+
 pub struct Source {
     /// File name of the recording without its extension.
     pub file: str
     pub name: str
     /// What the author says was recorded.
     pub switch: str
+    pub kind: Kind
+    /// What the measured sound is like, in a few words.
+    pub nature: str
     /// Colour of the switch's stem, 0xRRGGBB.
     pub stem: u32
     pub title: str
@@ -32,6 +44,8 @@ pub fn sources() -> Vec<Source> {
             file: "creamy-technics"
             name: "Creamy"
             switch: "Gateron Yellow, lubed"
+            kind: .Linear
+            nature: "Smooth and soft. Over in a blink."
             stem: 0xe9c23f
             title: "Keyboard typing sounds: Unidentified Technics keyboard"
             author: "zrrion"
@@ -41,6 +55,8 @@ pub fn sources() -> Vec<Source> {
             file: "thock-aliyahb"
             name: "Thock"
             switch: "Switch not named"
+            kind: .Unnamed
+            nature: "Dark and heavy. Rings the longest."
             stem: 0x9a929c
             title: "Thocky Keyboard Typing (No Spaces)"
             author: "aliyahb"
@@ -50,6 +66,8 @@ pub fn sources() -> Vec<Source> {
             file: "click-boxjade"
             name: "Click"
             switch: "Kailh Box Jade"
+            kind: .Clicky
+            nature: "Thin and bright. All spray."
             stem: 0x35b58c
             title: "Kailh Box Jade Switches Sound"
             author: "el_boss"
@@ -59,6 +77,8 @@ pub fn sources() -> Vec<Source> {
             file: "tactile-ducky-brown"
             name: "Tactile"
             switch: "Brown switches"
+            kind: .Tactile
+            nature: "The darkest blood, full of clots."
             stem: 0x9b6239
             title: "Mechanical Keyboard Typing"
             author: "eclectic-kitty"
@@ -68,6 +88,8 @@ pub fn sources() -> Vec<Source> {
             file: "linear-gateron-black"
             name: "Linear"
             switch: "Gateron Black"
+            kind: .Linear
+            nature: "Goes down bright, comes up dark."
             stem: 0x6b6470
             title: "Gateron Black Switches Sound"
             author: "el_boss"
